@@ -1,0 +1,44 @@
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import type { Profile } from "@/lib/types";
+
+/** The signed-in user and their profile, or nulls when signed out.
+ *  Uses getUser(), which verifies the session with Supabase; never trust
+ *  getSession() alone on the server. */
+export async function getCurrentUser() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { supabase, user: null, profile: null };
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("*")
+    .eq("id", user.id)
+    .maybeSingle<Profile>();
+
+  return { supabase, user, profile };
+}
+
+export async function requireUser(next = "/") {
+  const ctx = await getCurrentUser();
+  if (!ctx.user) redirect(`/login?next=${encodeURIComponent(next)}`);
+  return ctx as typeof ctx & { user: NonNullable<typeof ctx.user> };
+}
+
+/** Call at the top of every admin page AND every admin server action.
+ *  (A layout check alone does not protect server actions.) Row-level security
+ *  in the database is the final backstop. */
+export async function requireAdmin() {
+  const ctx = await requireUser("/admin");
+  if (!ctx.profile?.is_admin) redirect("/?error=admins-only");
+  return ctx as typeof ctx & { profile: Profile };
+}
+
+/** Only allow same-site relative redirects (prevents open redirects). */
+export function safeNext(next: unknown, fallback = "/") {
+  return typeof next === "string" && next.startsWith("/") && !next.startsWith("//")
+    ? next
+    : fallback;
+}
