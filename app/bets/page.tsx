@@ -1,64 +1,72 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
-import { getEvents, getWallet } from "@/lib/data";
+import { currentRound, getEvents, getMyRound, getRounds, getSettings, getWallet, roundAccepting } from "@/lib/data";
+import { bailoutMessage, formatEpisodes, wagerSteps } from "@/lib/economy";
 import { formatDateTime, formatShortDate } from "@/lib/format";
 import { MESSAGES } from "@/lib/season";
-import type { LedgerRow, Prediction, Question } from "@/lib/types";
+import type { Contestant, LedgerRow, Prediction, Question, Round, SurvivalBet } from "@/lib/types";
 import { BBHelp } from "@/components/BB";
 import { SubmitButton } from "@/components/Buttons";
+import { contestantLabel, isOut } from "@/components/ContestantFace";
 import { Countdown } from "@/components/Countdown";
 import { BetForm } from "./BetForm";
-import { withdrawBet } from "./actions";
+import { SurvivalForm } from "./SurvivalForm";
+import { cancelSurvival, withdrawBet } from "./actions";
 
 export const metadata = { title: "Place your bets" };
 export const dynamic = "force-dynamic";
 
 const KIND_LABEL: Record<LedgerRow["kind"], string> = {
   start: "Starting fortune",
-  prediction: "Bet settled",
+  prediction: "Prop bet settled",
+  survival: "Survival bet settled",
   champion: "Champion bonus",
-  bailout: "Emergency bailout",
+  bailout: "Federal Reserve bailout",
   adjustment: "Control Room adjustment",
+  jackpot: "MEGA JACKPOT",
+  transfer: "BeastPay",
 };
 
 export default async function BetsPage() {
   const { supabase, user } = await requireUser("/bets");
   const now = Date.now();
-  const [wallet, events, { data: qs }, { data: preds }, { data: ledger }] = await Promise.all([
+  const rounds = await getRounds(supabase);
+  const round = currentRound(rounds, now);
+  // my_round also takes the round's opening snapshot (bailout + allowance).
+  const mr = round ? await getMyRound(supabase, round.id) : null;
+  const [wallet, settings, events, { data: qs }, { data: preds }, { data: sbets }, { data: cs }, { data: ledger }] = await Promise.all([
     getWallet(supabase),
+    getSettings(supabase),
     getEvents(supabase),
     supabase.from("questions").select("*").order("locks_at").order("created_at").returns<Question[]>(),
-    // RLS: my own predictions, plus everyone's once a question has locked.
     supabase.from("predictions").select("*").returns<Prediction[]>(),
+    supabase.from("survival_bets").select("*").returns<SurvivalBet[]>(),
+    supabase.from("contestants").select("*").order("number", { nullsFirst: false }).order("name").returns<Contestant[]>(),
     supabase.from("ledger").select("*").eq("user_id", user.id).order("created_at", { ascending: false }).limit(40).returns<LedgerRow[]>(),
   ]);
+  const contestants = cs ?? [];
+  const cName = (id: string) => contestants.find((c) => c.id === id)?.name ?? "Unknown";
   const questions = qs ?? [];
-  const all = preds ?? [];
-  const mine = new Map(all.filter((p) => p.user_id === user.id).map((p) => [p.question_id, p]));
-  const isOpen = (q: Question) => q.status === "open" && new Date(q.locks_at).getTime() > now;
-  const open = questions.filter(isOpen);
-  const locked = questions.filter((q) => q.status === "open" && !isOpen(q));
-  const settled = questions.filter((q) => q.status !== "open").reverse();
+  const allPreds = preds ?? [];
+  const mine = new Map(allPreds.filter((p) => p.user_id === user.id).map((p) => [p.question_id, p]));
+  const survival = sbets ?? [];
+  const accepting = round ? roundAccepting(round, now) : false;
+  const room = mr ? Math.max(0, Math.min(mr.allowance - mr.spent, mr.available)) : 0;
+  const myRoundBets = round ? survival.filter((b) => b.round_id === round.id && b.user_id === user.id && b.outcome !== "void") : [];
+  const roundProps = round ? questions.filter((q) => q.round_id === round.id && q.status === "open") : [];
+  const legacyOpen = questions.filter((q) => !q.round_id && q.status === "open" && new Date(q.locks_at).getTime() > now);
+  const legacySteps = wagerSteps(settings.wager_min ?? 50, settings.wager_max ?? 500, settings.wager_step ?? 50, wallet.available);
   const eventTitle = (id: string | null) => events.find((e) => e.id === id)?.title;
   const promptById = new Map(questions.map((q) => [q.id, q.prompt]));
+  const past = rounds.filter((r) => r.status !== "open" || (r.id !== round?.id && survival.some((b) => b.round_id === r.id && b.user_id === user.id)));
 
-  const distribution = (q: Question) => {
-    const ps = all.filter((p) => p.question_id === q.id);
-    return (
-      <div className="dist">
-        {q.options.map((o, i) => {
-          const n = ps.filter((p) => p.option_index === i).length;
-          const pct = ps.length ? Math.round((n / ps.length) * 100) : 0;
-          return (
-            <div key={i} className="dist-row">
-              <i style={{ width: `${pct}%` }} />
-              <span>{q.correct_option === i ? "✅ " : ""}{o}</span>
-              <span className="muted">{n} · {pct}%</span>
-            </div>
-          );
-        })}
-      </div>
-    );
+  const status = (r: Round) => {
+    if (r.status === "settled") return { label: "Settled", tone: "gold" };
+    if (r.status === "void") return { label: "Voided · refunded", tone: "" };
+    if (roundAccepting(r, now)) return { label: "Open", tone: "good" };
+    if (r.paused) return { label: "Paused", tone: "bad" };
+    if (!r.opens_at || new Date(r.opens_at).getTime() > now) return { label: "Opening soon", tone: "" };
+    return { label: "Closed · awaiting results", tone: "" };
   };
 
   return (
@@ -66,36 +74,119 @@ export default async function BetsPage() {
       <div className="page-head">
         <p className="kicker">The Beast Bucks Exchange</p>
         <h1>Place your bets</h1>
-        <p className="lede">Pick an answer. Bet 50, 100 or 250. Right: you win your bet. Wrong: you lose it.</p>
+        <p className="lede">Pick up to three contestants to survive. Even money: right doubles your stake, wrong loses it.</p>
       </div>
 
-      <div className="market-bar">
-        <div className="card stat"><div className="label">Balance</div><div className="value">{wallet.balance.toLocaleString("en-US")}</div></div>
-        <div className="card stat"><div className="label">On the line</div><div className="value">{wallet.pending.toLocaleString("en-US")}</div></div>
-        <div className="card stat card-gold"><div className="label">Available</div><div className="value up">{wallet.available.toLocaleString("en-US")}</div></div>
-      </div>
-      <div className="center small muted">All amounts in Beast Bucks <BBHelp /></div>
-
-      <h2>Open markets</h2>
-      {open.length === 0 && (
-        <div className="card center muted">{MESSAGES.marketsClosed} New questions arrive each week.</div>
+      {mr && mr.bailout > 0 && (
+        <div className="notice gold">🏦 <strong>{bailoutMessage(mr.bailout)}</strong> +{mr.bailout} BB from the Federal Reserve.</div>
       )}
-      {open.map((q) => {
+
+      {!round ? (
+        <div className="card center stack">
+          <strong>{MESSAGES.marketsClosed}</strong>
+          <span className="muted small">The Commissioner opens a new round before each watch party.</span>
+        </div>
+      ) : (
+        <section className="card card-gold stack" id="round">
+          <div className="row between">
+            <span className={`badge ${status(round).tone}`}>{status(round).label}</span>
+            <span className="small muted">{eventTitle(round.event_id) ?? ""}</span>
+          </div>
+          <h2 style={{ margin: 0 }}>{round.name}</h2>
+          <p className="muted" style={{ margin: 0 }}>{formatEpisodes(round.episodes)}</p>
+          {accepting && round.closes_at && (
+            <>
+              <span className="kicker" style={{ margin: 0 }}>Betting closes in</span>
+              <Countdown target={round.closes_at} serverNow={now} size="sm" done="CLOSED" />
+            </>
+          )}
+          {!accepting && round.opens_at && new Date(round.opens_at).getTime() > now && !round.paused && (
+            <>
+              <span className="kicker" style={{ margin: 0 }}>Opens in</span>
+              <Countdown target={round.opens_at} serverNow={now} size="sm" done="OPEN" />
+            </>
+          )}
+          {mr && (
+            <div className="market-bar">
+              <div className="card stat"><div className="label">Balance</div><div className="value">{wallet.balance.toLocaleString("en-US")}</div></div>
+              <div className="card stat"><div className="label">Round limit</div><div className="value">{mr.allowance.toLocaleString("en-US")}</div></div>
+              <div className="card stat card-gold"><div className="label">Available to wager</div><div className="value up">{room.toLocaleString("en-US")} BB</div></div>
+            </div>
+          )}
+          <div className="center small muted">Bets {round.wager_min}–{round.wager_max} BB in steps of {round.wager_step} <BBHelp /></div>
+        </section>
+      )}
+
+      {round && round.survival_enabled && (
+        <section className="card stack" id="survival">
+          <h2 style={{ margin: 0 }}>Survival bets <span className="muted small">({myRoundBets.length}/3)</span></h2>
+          <p className="small muted" style={{ margin: 0 }}>
+            Does your contestant make it through {formatEpisodes(round.episodes).toLowerCase()}? If they&apos;re still standing after the last one, you win.
+          </p>
+          {myRoundBets.length > 0 && (
+            <div className="mybets">
+              {myRoundBets.map((b) => (
+                <div key={b.id} className="mybet">
+                  <span><strong>{cName(b.contestant_id)}</strong> survives<br /><span className="small muted">{b.wager} BB to win {b.wager} BB</span></span>
+                  {accepting ? (
+                    <form action={cancelSurvival}>
+                      <input type="hidden" name="round_id" value={round.id} />
+                      <input type="hidden" name="contestant_id" value={b.contestant_id} />
+                      <SubmitButton className="link" pending="Cancelling…">Cancel</SubmitButton>
+                    </form>
+                  ) : <span className="badge">🔒 Locked</span>}
+                </div>
+              ))}
+            </div>
+          )}
+          {accepting && myRoundBets.length < 3 && room >= round.wager_min && (
+            <SurvivalForm roundId={round.id}
+              contestants={contestants.filter((c) => !isOut(c) && c.status !== "winner" && !myRoundBets.some((b) => b.contestant_id === c.id))}
+              steps={wagerSteps(round.wager_min, round.wager_max, round.wager_step, round.wager_max)} room={room} />
+          )}
+          {accepting && myRoundBets.length < 3 && room < round.wager_min && (
+            <p className="muted small" style={{ margin: 0 }}>You&apos;ve used your betting allowance for this round. Fiscal restraint, finally.</p>
+          )}
+          {!accepting && myRoundBets.length === 0 && <p className="muted small" style={{ margin: 0 }}>{MESSAGES.marketsClosed}</p>}
+        </section>
+      )}
+
+      {roundProps.length > 0 && <h2>Prop bets</h2>}
+      {roundProps.map((q) => {
+        const cur = mine.get(q.id);
+        return (
+          <section key={q.id} id={`q-${q.id}`} className="card question">
+            <span className={`badge ${accepting ? "good" : ""}`}>{accepting ? "Open" : "🔒 Locked"}</span>
+            <h3>{q.prompt}</h3>
+            {accepting ? (
+              <>
+                <BetForm questionId={q.id} options={q.options} current={cur ? { option: cur.option_index, wager: cur.wager } : null}
+                  available={room + (cur?.wager ?? 0)} steps={wagerSteps(round!.wager_min, round!.wager_max, round!.wager_step, round!.wager_max)} />
+                {cur && (
+                  <form action={withdrawBet}>
+                    <input type="hidden" name="question_id" value={q.id} />
+                    <SubmitButton className="link" pending="Withdrawing…">Withdraw my bet</SubmitButton>
+                  </form>
+                )}
+              </>
+            ) : (
+              <p style={{ margin: 0 }}>{cur ? <>You bet <strong>{cur.wager} BB</strong> on <strong>{q.options[cur.option_index]}</strong>.</> : <span className="muted">You sat this one out.</span>}</p>
+            )}
+          </section>
+        );
+      })}
+
+      {legacyOpen.map((q) => {
         const cur = mine.get(q.id);
         return (
           <section key={q.id} id={`q-${q.id}`} className="card question">
             <div className="row between">
-              <span className="badge good">Open{eventTitle(q.event_id) ? ` · ${eventTitle(q.event_id)}` : ""}</span>
+              <span className="badge good">Bonus market</span>
               <span className="small muted">Closes {formatDateTime(q.locks_at)}</span>
             </div>
             <h3>{q.prompt}</h3>
-            <Countdown target={q.locks_at} serverNow={now} size="sm" done="CLOSED" />
-            <BetForm
-              questionId={q.id}
-              options={q.options}
-              current={cur ? { option: cur.option_index, wager: cur.wager } : null}
-              available={wallet.available + (cur?.wager ?? 0)}
-            />
+            <BetForm questionId={q.id} options={q.options} current={cur ? { option: cur.option_index, wager: cur.wager } : null}
+              available={wallet.available + (cur?.wager ?? 0)} steps={legacySteps.length ? legacySteps : [settings.wager_min ?? 50]} />
             {cur && (
               <form action={withdrawBet}>
                 <input type="hidden" name="question_id" value={q.id} />
@@ -106,46 +197,51 @@ export default async function BetsPage() {
         );
       })}
 
-      {locked.length > 0 && <h2>Awaiting results</h2>}
-      {locked.map((q) => {
-        const cur = mine.get(q.id);
+      {past.length > 0 && <h2>Past rounds</h2>}
+      {past.slice(0, 8).map((r) => {
+        const mineHere = survival.filter((b) => b.round_id === r.id && b.user_id === user.id);
+        const props = questions.filter((q) => q.round_id === r.id && q.status !== "open");
+        const net = mineHere.reduce((n, b) => n + (b.outcome === "won" ? b.wager : b.outcome === "lost" ? -b.wager : 0), 0)
+          + props.reduce((n, q) => { const p = mine.get(q.id); return n + (p?.outcome === "won" ? p.wager : p?.outcome === "lost" ? -p.wager : 0); }, 0);
         return (
-          <section key={q.id} id={`q-${q.id}`} className="card question">
-            <div className="row between">
-              <span className="badge">🔒 Locked</span>
-              <span className="small muted">{MESSAGES.marketsClosed}</span>
+          <details key={r.id} className="card">
+            <summary className="row between" style={{ cursor: "pointer" }}>
+              <span><strong>{r.name}</strong> <span className="small muted">· {formatEpisodes(r.episodes)}</span></span>
+              {r.status === "settled" ? <strong className={net > 0 ? "up" : net < 0 ? "down" : ""}>{net > 0 ? "+" : net < 0 ? "−" : "±"}{Math.abs(net)}</strong>
+                : <span className={`badge ${status(r).tone}`}>{status(r).label}</span>}
+            </summary>
+            <div className="stack" style={{ marginTop: 10 }}>
+              {mineHere.length === 0 && props.every((q) => !mine.get(q.id)) && <span className="muted small">You sat this round out.</span>}
+              {mineHere.map((b) => (
+                <div key={b.id} className="row between small">
+                  <span>{cName(b.contestant_id)} survives · {b.wager} BB</span>
+                  <span className={b.outcome === "won" ? "up" : b.outcome === "lost" ? "down" : "muted"}>
+                    {b.outcome === "won" ? `+${b.wager}` : b.outcome === "lost" ? `−${b.wager}` : b.outcome === "void" ? "Refunded" : "Pending"}
+                  </span>
+                </div>
+              ))}
+              {props.map((q) => {
+                const p = mine.get(q.id);
+                return p ? (
+                  <div key={q.id} className="row between small">
+                    <span>{q.prompt} · {q.options[p.option_index]}{q.correct_option !== null ? ` (answer: ${q.options[q.correct_option]})` : ""}</span>
+                    <span className={p.outcome === "won" ? "up" : p.outcome === "lost" ? "down" : "muted"}>
+                      {p.outcome === "won" ? `+${p.wager}` : p.outcome === "lost" ? `−${p.wager}` : "Refunded"}
+                    </span>
+                  </div>
+                ) : null;
+              })}
+              {r.status !== "open" && (() => {
+                const crowd = survival.filter((b) => b.round_id === r.id);
+                const counts = new Map<string, number>();
+                for (const b of crowd) counts.set(b.contestant_id, (counts.get(b.contestant_id) ?? 0) + 1);
+                const topPicks = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+                return topPicks.length ? (
+                  <span className="small muted">Crowd favourites: {topPicks.map(([id, n]) => `${cName(id)} (${n})`).join(", ")}</span>
+                ) : null;
+              })()}
             </div>
-            <h3>{q.prompt}</h3>
-            <p style={{ margin: 0 }}>
-              {cur ? <>You bet <strong>{cur.wager} BB</strong> on <strong>{q.options[cur.option_index]}</strong>.</> : <span className="muted">You sat this one out.</span>}
-            </p>
-            {distribution(q)}
-          </section>
-        );
-      })}
-
-      {settled.length > 0 && <h2>Results</h2>}
-      {settled.map((q) => {
-        const cur = mine.get(q.id);
-        return (
-          <section key={q.id} id={`q-${q.id}`} className="card question">
-            <div className="row between">
-              {q.status === "void" ? <span className="badge">Voided</span> : <span className="badge gold">Settled</span>}
-              {cur?.outcome === "won" && <span className="badge good">+{cur.wager} BB</span>}
-              {cur?.outcome === "lost" && <span className="badge bad">−{cur.wager} BB</span>}
-            </div>
-            <h3>{q.prompt}</h3>
-            {q.status === "resolved" && q.correct_option !== null && (
-              <p style={{ margin: 0 }}>Answer: <strong>{q.options[q.correct_option]}</strong></p>
-            )}
-            {cur && (
-              <p className="small muted" style={{ margin: 0 }}>
-                You picked {q.options[cur.option_index]}.{" "}
-                {cur.outcome === "won" ? "Visionary." : cur.outcome === "lost" ? "Bold. Wrong, but bold." : "Refunded."}
-              </p>
-            )}
-            {q.status === "resolved" && distribution(q)}
-          </section>
+          </details>
         );
       })}
 
@@ -154,7 +250,7 @@ export default async function BetsPage() {
         {(ledger ?? []).map((l) => (
           <div key={l.id} className="row between">
             <span>
-              {KIND_LABEL[l.kind]}
+              {KIND_LABEL[l.kind] ?? l.kind}
               <span className="small muted">
                 {" · "}{formatShortDate(l.created_at)}
                 {l.kind === "prediction" && promptById.get(l.ref) ? ` · ${promptById.get(l.ref)}` : ""}
@@ -165,7 +261,7 @@ export default async function BetsPage() {
           </div>
         ))}
       </section>
-      <p className="center small muted"><Link href="/rules">How betting works</Link></p>
+      <p className="center small muted">Beast Bucks are not FDIC insured. Frankly, nothing about this is insured. · <Link href="/rules">How betting works</Link></p>
     </main>
   );
 }

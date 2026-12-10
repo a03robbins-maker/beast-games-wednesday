@@ -1,70 +1,86 @@
 import { requireAdmin } from "@/lib/auth";
+import { flag } from "@/lib/economy";
 import type { Contestant } from "@/lib/types";
 import { SubmitButton } from "@/components/Buttons";
 import { PhotoUpload } from "@/components/PhotoUpload";
-import { deleteContestant, saveContestant, saveContestantPhoto, setEliminated } from "../actions";
+import { saveContestantPhoto } from "../actions";
+import { deleteContestant, importContestants, saveContestant } from "../economy-actions";
 
 export default async function AdminContestants() {
   const { supabase } = await requireAdmin();
-  const [{ data: cs }, { data: picks }] = await Promise.all([
-    supabase.from("contestants").select("*").order("number").returns<Contestant[]>(),
-    supabase.from("champion_picks").select("contestant_id").returns<{ contestant_id: string }[]>(),
+  const [{ data: cs }, { data: tickets }] = await Promise.all([
+    supabase.from("contestants").select("*").order("number", { nullsFirst: false }).order("name").returns<Contestant[]>(),
+    supabase.from("jackpot_tickets").select("contestant_id").returns<{ contestant_id: string }[]>(),
   ]);
   const contestants = cs ?? [];
-  const nextNumber = Math.max(0, ...contestants.map((c) => c.number)) + 1;
+  const active = contestants.filter((c) => c.status !== "eliminated").length;
 
   return (
     <div className="stack" style={{ gap: 20 }}>
-      <h1>Contestants ({contestants.length})</h1>
-      <p className="muted" style={{ margin: 0 }}>
-        Use your own photos (not official promo images). Eliminating someone stamps them ELIMINATED everywhere.
+      <h1>Contestants ({active} active / {contestants.length})</h1>
+      <p className="muted small" style={{ margin: 0 }}>
+        Eliminations are entered on the Results page and published only when you approve them. Never mark someone out just because
+        they disappeared from a source.
       </p>
-      <section className="card">
-        <h2>Add a contestant</h2>
-        <form action={saveContestant} className="row">
-          <label style={{ width: 110 }}>Number<input name="number" type="number" min={1} max={9999} defaultValue={nextNumber} required /></label>
-          <label style={{ flex: 1, minWidth: 180 }}>Name<input name="name" required maxLength={80} /></label>
+
+      <section className="card stack">
+        <h2>Bulk import or update</h2>
+        <p className="small muted" style={{ margin: 0 }}>
+          One per line: <code>number, name, country, CC</code> (commas or tabs; only the name is required). Copy a table from a
+          contestant list and paste it here. Existing contestants are matched by number or name and updated.
+        </p>
+        <form action={importContestants} className="stack">
+          <textarea name="list" className="mono" rows={8} required placeholder={"1, Marcus Bell, United States, US\n2, Priya Shah, India, IN"} />
+          <label>Source<input name="source" placeholder="e.g. openthreadnews.com contestants list, Dec 10" /></label>
+          <div><SubmitButton pending="Importing…">Import</SubmitButton></div>
+        </form>
+      </section>
+
+      <section className="card stack">
+        <h2>Add one</h2>
+        <form action={saveContestant} className="row" style={{ flexWrap: "wrap" }}>
+          <label style={{ width: 90 }}>No.<input name="number" type="number" min={1} max={9999} /></label>
+          <label style={{ flex: 1, minWidth: 160 }}>Name<input name="name" required maxLength={80} /></label>
+          <label style={{ width: 140 }}>Country<input name="country" maxLength={60} /></label>
+          <label style={{ width: 70 }}>CC<input name="country_code" maxLength={2} /></label>
           <SubmitButton pending="Adding…">Add</SubmitButton>
         </form>
       </section>
-      <div className="grid">
-        {contestants.map((c) => (
-          <div key={c.id} className="card stack">
-            <div className="row">
-              <span className="avatar" style={{ width: 64, height: 64, display: "grid", placeItems: "center", overflow: "hidden", borderRadius: 12 }}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                {c.photo_url ? <img src={c.photo_url} alt="" width={64} height={64} style={{ objectFit: "cover" }} /> : <strong>#{c.number}</strong>}
-              </span>
-              <div>
-                <strong>#{c.number} {c.name}</strong>
-                <div className="small muted">{(picks ?? []).filter((p) => p.contestant_id === c.id).length} champion picks</div>
-                {c.eliminated && <span className="badge bad">Eliminated</span>}
-              </div>
-            </div>
-            <PhotoUpload folder="contestants" save={saveContestantPhoto.bind(null, c.id)} label={c.photo_url ? "Replace photo" : "Add photo"} />
-            <form action={setEliminated}>
-              <input type="hidden" name="id" value={c.id} />
-              <input type="hidden" name="eliminated" value={String(!c.eliminated)} />
-              <SubmitButton className={c.eliminated ? "secondary full" : "danger full"} confirm={c.eliminated ? undefined : `Mark #${c.number} ${c.name} as eliminated?`}>
-                {c.eliminated ? "Undo elimination" : "Mark eliminated"}
-              </SubmitButton>
-            </form>
-            <details>
-              <summary className="small muted">Edit or delete</summary>
-              <form action={saveContestant} className="stack" style={{ marginTop: 8 }}>
-                <input type="hidden" name="id" value={c.id} />
-                <label>Number<input name="number" type="number" min={1} max={9999} defaultValue={c.number} required /></label>
-                <label>Name<input name="name" defaultValue={c.name} required maxLength={80} /></label>
-                <SubmitButton className="secondary">Save</SubmitButton>
-              </form>
-              <form action={deleteContestant} style={{ marginTop: 8 }}>
-                <input type="hidden" name="id" value={c.id} />
-                <SubmitButton className="danger" confirm={`Delete #${c.number} ${c.name}?`}>Delete</SubmitButton>
-              </form>
-            </details>
-          </div>
-        ))}
-      </div>
+
+      <table className="admin-table">
+        <thead><tr><th>#</th><th>Name</th><th>Status</th><th>Tickets</th><th /></tr></thead>
+        <tbody>
+          {contestants.map((c) => (
+            <tr key={c.id}>
+              <td>{c.number ?? "—"}</td>
+              <td>
+                {flag(c.country_code)} <strong>{c.name}</strong>
+                <div className="small muted">{c.country ?? ""}{c.source ? ` · ${c.source}` : ""}</div>
+              </td>
+              <td>{c.status === "eliminated" ? `Out (ep ${c.eliminated_episode ?? "?"})` : c.status === "winner" ? "👑 Winner" : "Active"}</td>
+              <td>{(tickets ?? []).filter((t) => t.contestant_id === c.id).length}</td>
+              <td>
+                <details>
+                  <summary className="small muted">Edit</summary>
+                  <form action={saveContestant} className="stack" style={{ marginTop: 8, minWidth: 220 }}>
+                    <input type="hidden" name="id" value={c.id} />
+                    <label>No.<input name="number" type="number" min={1} max={9999} defaultValue={c.number ?? ""} /></label>
+                    <label>Name<input name="name" defaultValue={c.name} required maxLength={80} /></label>
+                    <label>Country<input name="country" defaultValue={c.country ?? ""} maxLength={60} /></label>
+                    <label>CC<input name="country_code" defaultValue={c.country_code ?? ""} maxLength={2} /></label>
+                    <SubmitButton className="secondary">Save</SubmitButton>
+                  </form>
+                  <PhotoUpload folder="contestants" save={saveContestantPhoto.bind(null, c.id)} label={c.photo_url ? "Replace photo" : "Add photo"} />
+                  <form action={deleteContestant} style={{ marginTop: 8 }}>
+                    <input type="hidden" name="id" value={c.id} />
+                    <SubmitButton className="danger" confirm={`Delete ${c.name}?`}>Delete</SubmitButton>
+                  </form>
+                </details>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

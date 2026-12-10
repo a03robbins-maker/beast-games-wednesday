@@ -39,12 +39,29 @@ Watch-party app for **Beast Games Season 3**: watch nights every Wednesday,
 ### The Beast Bucks economy
 
 Everyone starts with 1,000 BB. Balances are an append-only `ledger` table that
-members can read but never write. Every change goes through a database function
-(`place_prediction`, `resolve_question`, `declare_champion`, `admin_adjust`) that
-takes row locks, so bets can't overspend or double-spend, and a unique
-`(user, kind, ref)` key means a question or champion can only pay out once. If a
-member is at 0 after a settlement and has no money on the line, they get a 100 BB
-bailout, at most once per week.
+members can read but never write. Every change goes through a SECURITY DEFINER
+database function that takes row locks, and a unique `(user, kind, ref)` key means
+nothing can pay out twice. Migration 003 adds:
+
+- **Mega Jackpot**: one free, permanently locked pick of the season winner. The
+  prize (100,000 → 40,000 → 20,000 → 10,000 → 5,000 BB) drops at each official
+  episode release (`jackpot_tiers`, editable under Control Room → Season).
+- **Betting rounds**: each round covers one or more episodes. Up to three survival
+  bets per round (50–500 BB, steps of 50, even money), plus optional prop bets.
+  A player's round limit is 50% of their balance when the round opens, capped at
+  1,500 BB and rounded down to 50. Windows are enforced by timestamps, so there's
+  no cron job.
+- **Federal Reserve**: anyone under 100 BB when a round opens is topped up to 100,
+  once per round.
+- **BeastCredit** ratings (snapshotted at every results approval), **BeastPay**
+  (1–2 BB per round), an activity feed, and end-of-season awards.
+- **Spoiler-safe results**: eliminations are staged privately in
+  `contestant_results` and only reach members through **APPROVE & PUBLISH RESULTS**.
+- **Beast Street Journal**: an edition is drafted automatically after each
+  approval and published by the commissioner.
+
+The commissioner's week: schedule the party, open/close betting (Control Room →
+Overview), approve results after watching, publish the Journal draft.
 
 ### How admin access is enforced
 
@@ -68,6 +85,7 @@ lib/format.ts              Central Time + Beast Bucks formatting
 lib/data.ts                shared Supabase reads
 supabase/schema.sql        original tables (run first)
 supabase/migrations/002_season.sql   expansion: economy, bets, champion, photos
+supabase/migrations/003_economy.sql  Beast Bucks economy: jackpot, rounds, credit, journal
 supabase/tests/            database tests (local Postgres 16): run.sh .
 ```
 
@@ -124,6 +142,29 @@ In the Supabase **SQL Editor**, paste all of `supabase/migrations/002_season.sql
 and click **Run**. It only adds things (no data is deleted) and is safe to run
 again. It also creates the public `photos` storage bucket and gives every existing
 member their 1,000 BB starting fortune.
+
+### 1c. Run the Beast Bucks economy migration
+
+Paste all of `supabase/migrations/003_economy.sql` into the SQL Editor and click
+**Run** (after 002). It's additive and safe to re-run. Existing champion picks
+become locked Mega Jackpot tickets. Then, in the Control Room:
+
+1. **Season & jackpot**: check the five jackpot deadlines match the official
+   episode release times (the defaults assume 2 AM Central on Dec 16, 23, 30,
+   Jan 6 and Jan 13).
+2. **Contestants**: paste the contestant list (`number, name, country, CC` per line).
+3. **Betting rounds**: create Round 1 with its episodes and open it.
+
+### 1d. (Optional) AI-written Beast Street Journal
+
+Without a key the Journal uses built-in templates, and the game works the same.
+For AI commentary, create an API key at console.anthropic.com (Settings → API
+keys), add billing credit, and add it in Vercel → Project → Settings →
+Environment Variables as `ANTHROPIC_API_KEY`, then redeploy. The key stays on the
+server. Each edition is one request (roughly $0.04; well under $1 a season).
+Set `JOURNAL_MODEL` to override the default model (for example
+`claude-haiku-5-5`, around 40× cheaper). If the AI fails, the template edition is
+used instead.
 
 ### 2. Run it locally
 

@@ -35,6 +35,7 @@ export async function saveEvent(formData: FormData) {
     notes: text(formData, "notes"),
     host_id: text(formData, "host_id"),
     host_name: text(formData, "host_name"),
+    cancelled: formData.get("cancelled") === "on",
   };
   const res = id
     ? await supabase.from("events").update(row).eq("id", id).select("id").single()
@@ -62,7 +63,11 @@ export async function saveEpisode(formData: FormData) {
   if (!Number.isInteger(number) || number < 1 || !title) {
     done("/admin/episodes", { message: "Episode number and title are required." });
   }
-  const row = { number, title, description: text(formData, "description"), event_id: text(formData, "event_id") };
+  const release = text(formData, "release_at");
+  const row = {
+    number, title, description: text(formData, "description"), event_id: text(formData, "event_id"),
+    release_at: release ? fromLocalInput(release) : null,
+  };
   const { error } = id
     ? await supabase.from("episodes").update(row).eq("id", id)
     : await supabase.from("episodes").insert(row);
@@ -107,36 +112,7 @@ export async function setAttended(formData: FormData) {
   redirect(error ? `/admin/attendance?event=${eventId}&err=${encodeURIComponent(error.message)}` : `/admin/attendance?event=${eventId}`);
 }
 
-// ── Contestants ──────────────────────────────────────────────
-export async function saveContestant(formData: FormData) {
-  const { supabase } = await requireAdmin();
-  const id = text(formData, "id");
-  const number = Number(formData.get("number"));
-  const name = text(formData, "name");
-  if (!Number.isInteger(number) || number < 1 || !name) done("/admin/contestants", { message: "Number and name are required." });
-  const row = { number, name };
-  const { error } = id
-    ? await supabase.from("contestants").update(row).eq("id", id)
-    : await supabase.from("contestants").insert(row);
-  done("/admin/contestants", error);
-}
-
-export async function setEliminated(formData: FormData) {
-  const { supabase } = await requireAdmin();
-  const out = formData.get("eliminated") === "true";
-  const { error } = await supabase
-    .from("contestants")
-    .update({ eliminated: out, eliminated_at: out ? new Date().toISOString() : null })
-    .eq("id", String(formData.get("id")));
-  done("/admin/contestants", error);
-}
-
-export async function deleteContestant(formData: FormData) {
-  const { supabase } = await requireAdmin();
-  const { error } = await supabase.from("contestants").delete().eq("id", String(formData.get("id")));
-  done("/admin/contestants", error && { message: error.code === "23503" ? "Someone picked this contestant, so it can't be deleted. Mark them eliminated instead." : error.message });
-}
-
+// ── Contestants (bulk import etc. live in economy-actions.ts) ──
 export async function saveContestantPhoto(id: string, url: string) {
   const { supabase } = await requireAdmin();
   const prefix = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/photos/contestants/`;
@@ -156,10 +132,15 @@ export async function saveQuestion(formData: FormData) {
   const id = text(formData, "id");
   const prompt = text(formData, "prompt");
   const options = parseOptions(text(formData, "options"));
+  const roundId = text(formData, "round_id");
   const locksAt = text(formData, "locks_at");
-  if (!prompt || !locksAt) done("/admin/questions", { message: "Question and deadline are required." });
+  if (!prompt || (!locksAt && !roundId)) done("/admin/questions", { message: "Question and a round (or a deadline) are required." });
   if (options.length < 2 || options.length > 6) done("/admin/questions", { message: "Give 2 to 6 answers, one per line." });
-  const row = { prompt, options, locks_at: fromLocalInput(locksAt), event_id: text(formData, "event_id") };
+  const row = {
+    prompt, options, round_id: roundId, event_id: text(formData, "event_id"),
+    // Round props follow the round's window; locks_at is kept for old questions.
+    locks_at: locksAt ? fromLocalInput(locksAt) : "2099-01-01T00:00:00Z",
+  };
   const { error } = id
     ? await supabase.from("questions").update(row).eq("id", id)
     : await supabase.from("questions").insert(row);
@@ -207,22 +188,4 @@ export async function deleteAnnouncement(formData: FormData) {
   const { supabase } = await requireAdmin();
   const { error } = await supabase.from("announcements").delete().eq("id", String(formData.get("id")));
   done("/admin/announcements", error);
-}
-
-// ── Season ───────────────────────────────────────────────────
-export async function saveSettings(formData: FormData) {
-  const { supabase } = await requireAdmin();
-  const locks = text(formData, "champion_locks_at");
-  if (!locks) done("/admin/season", { message: "Set the champion deadline." });
-  const { error } = await supabase
-    .from("season_settings")
-    .update({ champion_locks_at: fromLocalInput(locks), trailer_url: text(formData, "trailer_url"), updated_at: new Date().toISOString() })
-    .eq("id", 1);
-  done("/admin/season", error);
-}
-
-export async function declareChampion(formData: FormData) {
-  const { supabase } = await requireAdmin();
-  const { error } = await supabase.rpc("declare_champion", { p_contestant: String(formData.get("contestant_id") ?? "") });
-  done("/admin/season", error, "champion");
 }

@@ -1,5 +1,5 @@
 import { requireAdmin } from "@/lib/auth";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, toLocalInput } from "@/lib/format";
 import type { Episode, WatchEvent } from "@/lib/types";
 import { deleteEpisode, saveEpisode } from "../actions";
 
@@ -20,6 +20,7 @@ function EpisodeForm({ episode, events, nextNumber }: { episode?: Episode; event
           </select>
         </label>
       </div>
+      <label>Official release (CT)<input type="datetime-local" name="release_at" defaultValue={episode?.release_at ? toLocalInput(episode.release_at) : ""} /></label>
       <label>Description<textarea name="description" defaultValue={episode?.description ?? ""} /></label>
       <div><button type="submit">{episode ? "Save changes" : "Add episode"}</button></div>
     </form>

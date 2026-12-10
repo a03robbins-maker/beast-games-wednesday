@@ -1,6 +1,11 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
+import { currentRound, getEvents, getRounds, roundAccepting } from "@/lib/data";
+import { formatEpisodes } from "@/lib/economy";
 import { formatDateTime } from "@/lib/format";
+import { pickNextEvent } from "@/lib/season";
+import { SubmitButton } from "@/components/Buttons";
+import { closeNow, openNow } from "./economy-actions";
 
 type FeedbackRow = {
   id: string;
@@ -18,6 +23,14 @@ export default async function AdminHome() {
     supabase.from(table).select("*", { count: "exact", head: true }).then((r) => r.count ?? 0);
 
   const nowIso = new Date().toISOString();
+  const [rounds, allEvents, drafts] = await Promise.all([
+    getRounds(supabase),
+    getEvents(supabase),
+    supabase.from("journal_editions").select("*", { count: "exact", head: true }).eq("status", "draft").then((r) => r.count ?? 0),
+  ]);
+  const round = currentRound(rounds);
+  const nextParty = pickNextEvent(allEvents);
+  const awaiting = rounds.filter((r) => r.status === "open" && r.opens_at && r.opens_at <= nowIso && !roundAccepting(r));
   const [members, events, episodes, { data: feedback }, unsettled, photos, contestants, volunteers] = await Promise.all([
     count("profiles"),
     count("events"),
@@ -34,15 +47,32 @@ export default async function AdminHome() {
     count("host_volunteers"),
   ]);
   const todo = [
-    unsettled > 0 && { href: "/admin/questions", text: `${unsettled} bet question${unsettled > 1 ? "s" : ""} past the deadline: settle them` },
+    !nextParty && { href: "/admin/events", text: "No upcoming watch party: schedule one" },
+    !round && { href: "/admin/rounds", text: "No betting round open or scheduled: create one" },
+    awaiting.length > 0 && { href: "/admin/results", text: `${awaiting.map((r) => r.name).join(", ")} closed: approve results after you watch` },
+    drafts > 0 && { href: "/admin/journal", text: `${drafts} Beast Street Journal draft${drafts > 1 ? "s" : ""} to review and publish` },
+    unsettled > 0 && { href: "/admin/questions", text: `${unsettled} prop bet${unsettled > 1 ? "s" : ""} past the deadline: settle them` },
     photos > 0 && { href: "/admin/members", text: `${photos} member photo${photos > 1 ? "s" : ""} awaiting approval` },
-    contestants === 0 && { href: "/admin/contestants", text: "No contestants yet: add them so members can pick a champion" },
+    contestants === 0 && { href: "/admin/contestants", text: "No contestants yet: import them so members can lock in Mega Jackpot tickets" },
     volunteers > 0 && { href: "/admin/events", text: `${volunteers} host volunteer offer${volunteers > 1 ? "s" : ""}` },
   ].filter(Boolean) as { href: string; text: string }[];
 
   return (
     <div className="stack" style={{ gap: 20 }}>
       <h1>Control Room</h1>
+      <section className="card stack">
+        <h2>This week</h2>
+        <div className="small">🍿 {nextParty ? <>{nextParty.title} · {formatDateTime(nextParty.starts_at)}</> : "No party scheduled"}</div>
+        {round ? (
+          <div className="row between" style={{ flexWrap: "wrap", gap: 8 }}>
+            <span className="small">💸 {round.name} · {formatEpisodes(round.episodes)} · <strong>{roundAccepting(round) ? "OPEN" : "closed"}</strong></span>
+            <form action={roundAccepting(round) ? closeNow : openNow}>
+              <input type="hidden" name="id" value={round.id} />
+              <SubmitButton className={roundAccepting(round) ? "danger" : "btn-gold"}>{roundAccepting(round) ? "■ Close betting" : "▶ Open betting"}</SubmitButton>
+            </form>
+          </div>
+        ) : <div className="small">💸 No round</div>}
+      </section>
       {todo.length > 0 && (
         <section className="card card-gold stack">
           <h2>Needs attention</h2>

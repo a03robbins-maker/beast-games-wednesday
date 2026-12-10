@@ -79,9 +79,10 @@ export function ordinal(n: number) {
 /** A watch party counts as "next" until 5 hours after it starts. */
 export const PARTY_LENGTH_MS = 5 * 3600 * 1000;
 
-export function pickNextEvent<T extends { starts_at: string }>(events: T[], now = Date.now()): T | null {
+export function pickNextEvent<T extends { starts_at: string; cancelled?: boolean }>(events: T[], now = Date.now()): T | null {
   return (
     [...events]
+      .filter((e) => !e.cancelled)
       .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
       .find((e) => new Date(e.starts_at).getTime() + PARTY_LENGTH_MS > now) ?? null
   );
@@ -111,6 +112,15 @@ export const MESSAGES = {
   volunteered: "Your generous offer has been forwarded to the Control Room.",
   unvolunteered: "Hosting offer withdrawn. No one will ever know.",
   saved: "Saved. The paperwork is in order.",
+  ticket: "One pick. One fortune. No second chances. Your ticket is locked.",
+  survival: "Your survival bet has been filed with the Beast Bucks Exchange.",
+  cancelled: "Bet cancelled. The markets pretend this never happened.",
+  sent: "Transfer successful. Your generosity will undoubtedly transform their financial future.",
+  published: "Results published. Fortunes have changed hands.",
+  round: "Round saved. The markets await.",
+  journal: "The Beast Street Journal has gone to print.",
+  imported: "Imported. The contestants have been processed.",
+  voided: "Voided. Every stake has been refunded.",
 } as const;
 export type MessageKey = keyof typeof MESSAGES;
 
@@ -121,7 +131,8 @@ export function isMessageKey(k: unknown): k is MessageKey {
 // ── Breaking-news ticker ───────────────────────────────────
 export type TickerInput = {
   leaderName?: string | null;
-  eliminated?: { number: number; name: string }[];
+  eliminated?: { number: number | null; name: string }[];
+  headline?: string | null;
   resolved?: { prompt: string; answer: string; winners: number; losers: number }[];
   announcements?: string[];
   nextEvent?: { title: string; when: string; going: number } | null;
@@ -130,6 +141,7 @@ export type TickerInput = {
 
 export function buildTicker(i: TickerInput): string[] {
   const items: string[] = [];
+  if (i.headline) items.push(`BEAST STREET JOURNAL: ${i.headline}`);
   for (const a of i.announcements ?? []) items.push(`OFFICIAL: ${a}`);
   if (i.leaderName) items.push(`${i.leaderName.toUpperCase()} LEADS THE STANDINGS. Analysts "deeply concerned."`);
   for (const r of (i.resolved ?? []).slice(0, 3)) {
@@ -138,7 +150,7 @@ export function buildTicker(i: TickerInput): string[] {
     );
   }
   for (const e of (i.eliminated ?? []).slice(0, 3)) {
-    items.push(`CONTESTANT #${e.number} ${e.name.toUpperCase()} ELIMINATED. Several portfolios in shambles.`);
+    items.push(`CONTESTANT ${e.number ? `#${e.number} ` : ""}${e.name.toUpperCase()} ELIMINATED. Several portfolios in shambles.`);
   }
   if (i.bailouts) items.push(`FEDERAL RESERVE OF WEDNESDAY issues ${i.bailouts} emergency bailout${i.bailouts === 1 ? "" : "s"}.`);
   if (i.nextEvent) {
@@ -147,6 +159,7 @@ export function buildTicker(i: TickerInput): string[] {
     );
   }
   items.push("BEAST BUCKS HOLD STEADY AT $0.00. Economists baffled.");
+  items.push("The world's least consequential financial market.");
   items.push("REMINDER: Not FDIC insured. Not recognized by any legitimate financial institution.");
   return items;
 }

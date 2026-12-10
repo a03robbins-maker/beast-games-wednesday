@@ -1,0 +1,116 @@
+import { requireAdmin } from "@/lib/auth";
+import { getEvents, getRounds, getSettings, roundAccepting } from "@/lib/data";
+import { formatEpisodes } from "@/lib/economy";
+import { formatDateTime, toLocalInput } from "@/lib/format";
+import type { Round, WatchEvent } from "@/lib/types";
+import { SubmitButton } from "@/components/Buttons";
+import { closeNow, deleteRound, openNow, saveRound, setPaused, voidRound } from "../economy-actions";
+
+function RoundForm({ r, events, suggestion }: { r?: Round; events: WatchEvent[]; suggestion?: { name: string; episodes: string } }) {
+  return (
+    <form action={saveRound} className="stack">
+      {r && <input type="hidden" name="id" value={r.id} />}
+      <div className="grid">
+        <label>Name<input name="name" required maxLength={80} defaultValue={r?.name ?? suggestion?.name} placeholder="Round 1" /></label>
+        <label>Episodes (e.g. 1-3 or 4, 5)<input name="episodes" required defaultValue={r ? r.episodes.join(", ") : suggestion?.episodes} /></label>
+        <label>
+          Watch party
+          <select name="event_id" defaultValue={r?.event_id ?? ""}>
+            <option value="">— none —</option>
+            {events.map((e) => <option key={e.id} value={e.id}>{e.title}{e.cancelled ? " (cancelled)" : ""}</option>)}
+          </select>
+        </label>
+        <label>Opens (CT, blank = not scheduled)<input type="datetime-local" name="opens_at" defaultValue={r?.opens_at ? toLocalInput(r.opens_at) : ""} /></label>
+        <label>Closes (CT, blank = until you close it)<input type="datetime-local" name="closes_at" defaultValue={r?.closes_at ? toLocalInput(r.closes_at) : ""} /></label>
+        <label className="row" style={{ gap: 8, alignItems: "center" }}>
+          <input type="checkbox" name="survival_enabled" defaultChecked={r?.survival_enabled ?? true} style={{ width: "auto" }} /> Survival bets
+        </label>
+      </div>
+      <div><SubmitButton pending="Saving…">{r ? "Save round" : "Create round"}</SubmitButton></div>
+    </form>
+  );
+}
+
+export default async function AdminRounds() {
+  const { supabase } = await requireAdmin();
+  const now = Date.now();
+  const [rounds, events, settings, { data: counts }] = await Promise.all([
+    getRounds(supabase),
+    getEvents(supabase),
+    getSettings(supabase),
+    supabase.from("survival_bets").select("round_id, outcome"),
+  ]);
+  const bets = (id: string) => (counts ?? []).filter((b) => b.round_id === id && b.outcome !== "void").length;
+  const lastEp = Math.max(0, ...rounds.filter((r) => r.status !== "void").flatMap((r) => r.episodes));
+  const suggestion = { name: `Round ${rounds.filter((r) => r.status !== "void").length + 1}`, episodes: String(lastEp + 1) };
+
+  return (
+    <div className="stack" style={{ gap: 20 }}>
+      <h1>Betting rounds</h1>
+      <p className="muted" style={{ margin: 0 }}>
+        A round covers one or more episodes. Open it before the party, close it when the episodes start (or leave it open — honor system).
+        New rounds use: bets {settings.wager_min}–{settings.wager_max} BB in steps of {settings.wager_step}, limit {settings.allowance_pct}% of balance up to {settings.allowance_cap} BB.
+      </p>
+      {rounds.filter((r) => r.status === "open").map((r) => {
+        const accepting = roundAccepting(r, now);
+        const n = bets(r.id);
+        return (
+          <section key={r.id} className={`card stack ${accepting ? "card-gold" : ""}`}>
+            <div className="row between">
+              <strong>{r.name} · {formatEpisodes(r.episodes)}</strong>
+              <span className={`badge ${accepting ? "good" : r.paused ? "bad" : ""}`}>
+                {accepting ? "OPEN" : r.paused ? "PAUSED" : !r.opens_at || new Date(r.opens_at).getTime() > now ? "Scheduled" : "Closed"}
+              </span>
+            </div>
+            <span className="small muted">
+              Opens {r.opens_at ? formatDateTime(r.opens_at) : "— not scheduled"} · Closes {r.closes_at ? formatDateTime(r.closes_at) : "— when you close it"} · {n} survival bet{n === 1 ? "" : "s"}
+              {!r.survival_enabled && " · survival markets off"}
+            </span>
+            <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+              {!accepting && (
+                <form action={openNow}><input type="hidden" name="id" value={r.id} /><SubmitButton className="btn-gold" pending="Opening…">▶ Open now</SubmitButton></form>
+              )}
+              {accepting && (
+                <form action={closeNow}><input type="hidden" name="id" value={r.id} /><SubmitButton className="danger" pending="Closing…">■ Close now</SubmitButton></form>
+              )}
+              <form action={setPaused}>
+                <input type="hidden" name="id" value={r.id} />
+                <input type="hidden" name="paused" value={String(!r.paused)} />
+                <SubmitButton className="secondary">{r.paused ? "Resume" : "Pause"}</SubmitButton>
+              </form>
+              <form action={voidRound}>
+                <input type="hidden" name="id" value={r.id} />
+                <SubmitButton className="secondary" confirm={`Void ${r.name}? Every bet in it is refunded. This can't be undone.`}>Void &amp; refund</SubmitButton>
+              </form>
+              {n === 0 && (
+                <form action={deleteRound}><input type="hidden" name="id" value={r.id} /><SubmitButton className="link" confirm={`Delete ${r.name}?`}>Delete</SubmitButton></form>
+              )}
+            </div>
+            <details>
+              <summary className="small muted">Edit schedule, episodes or party</summary>
+              <div style={{ marginTop: 8 }}><RoundForm r={r} events={events} /></div>
+              {n > 0 && <p className="small muted">Episodes can&apos;t change once people have bet. Void &amp; refund instead.</p>}
+            </details>
+          </section>
+        );
+      })}
+
+      <section className="card stack">
+        <h2>Create a round</h2>
+        <RoundForm events={events} suggestion={suggestion} />
+      </section>
+
+      {rounds.some((r) => r.status !== "open") && (
+        <section className="card stack">
+          <h2>History</h2>
+          {rounds.filter((r) => r.status !== "open").map((r) => (
+            <div key={r.id} className="row between small">
+              <span>{r.name} · {formatEpisodes(r.episodes)}</span>
+              <span className="muted">{r.status === "void" ? "Voided" : `Settled ${r.settled_at ? formatDateTime(r.settled_at) : ""}`} · {bets(r.id)} bets</span>
+            </div>
+          ))}
+        </section>
+      )}
+    </div>
+  );
+}

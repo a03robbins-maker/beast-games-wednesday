@@ -1,0 +1,239 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { requireAdmin } from "@/lib/auth";
+import { parseContestantList, parseEpisodes, parseResults } from "@/lib/economy";
+import { fromLocalInput } from "@/lib/format";
+import { draftEdition } from "@/lib/journal";
+import type { Contestant } from "@/lib/types";
+
+// Commissioner actions for the Beast Bucks economy. Every action re-checks
+// admin status; RLS, column grants and the database functions back this up.
+
+function text(formData: FormData, key: string) {
+  const v = String(formData.get(key) ?? "").trim();
+  return v || null;
+}
+
+function done(path: string, error?: { message: string } | null, toast = "saved"): never {
+  revalidatePath("/", "layout");
+  const sep = path.includes("?") ? "&" : "?";
+  redirect(error ? `${path}${sep}err=${encodeURIComponent(error.message.slice(0, 160))}` : `${path}${sep}toast=${toast}`);
+}
+
+// ── Betting rounds ───────────────────────────────────────────
+export async function saveRound(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const id = text(formData, "id");
+  const name = text(formData, "name");
+  const episodes = parseEpisodes(text(formData, "episodes") ?? "");
+  if (!name) done("/admin/rounds", { message: "Give the round a name." });
+  if (!episodes) done("/admin/rounds", { message: 'Episodes look like "3" or "4-6" or "4, 5, 7".' });
+  const opens = text(formData, "opens_at");
+  const closes = text(formData, "closes_at");
+  const row = {
+    name,
+    episodes,
+    event_id: text(formData, "event_id"),
+    opens_at: opens ? fromLocalInput(opens) : null,
+    closes_at: closes ? fromLocalInput(closes) : null,
+    survival_enabled: formData.get("survival_enabled") === "on",
+  };
+  if (row.opens_at && row.closes_at && row.closes_at <= row.opens_at) done("/admin/rounds", { message: "Betting must close after it opens." });
+  const { error } = id
+    ? await supabase.from("betting_rounds").update(row).eq("id", id)
+    : await supabase.from("betting_rounds").insert(row);
+  done("/admin/rounds", error, "round");
+}
+
+export async function openNow(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const id = String(formData.get("id"));
+  const { data: r } = await supabase.from("betting_rounds").select("closes_at").eq("id", id).single();
+  const now = new Date().toISOString();
+  const { error } = await supabase.from("betting_rounds").update({
+    opens_at: now,
+    paused: false,
+    closes_at: r?.closes_at && r.closes_at > now ? r.closes_at : null,
+  }).eq("id", id);
+  // Take the opening snapshot (Fed top-ups + allowances) right away.
+  if (!error) await supabase.rpc("my_round", { p_round: id });
+  done("/admin/rounds", error, "round");
+}
+
+export async function closeNow(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const { error } = await supabase.from("betting_rounds").update({ closes_at: new Date().toISOString() }).eq("id", String(formData.get("id")));
+  done("/admin/rounds", error, "marketsClosed");
+}
+
+export async function setPaused(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const { error } = await supabase.from("betting_rounds").update({ paused: formData.get("paused") === "true" }).eq("id", String(formData.get("id")));
+  done("/admin/rounds", error, "round");
+}
+
+export async function voidRound(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const { error } = await supabase.rpc("void_round", { p_round: String(formData.get("id")) });
+  done("/admin/rounds", error, "voided");
+}
+
+export async function deleteRound(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const { error } = await supabase.from("betting_rounds").delete().eq("id", String(formData.get("id")));
+  done("/admin/rounds", error && { message: error.code === "23503" ? "People have bet in this round. Void and refund it instead." : error.message });
+}
+
+export async function voidBet(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const { error } = await supabase.rpc("void_survival_bet", { p_bet: String(formData.get("id")) });
+  done("/admin/results?reveal=1", error, "voided");
+}
+
+// ── Wager defaults + jackpot deadlines ───────────────────────
+export async function saveWagerDefaults(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const n = (k: string) => Math.trunc(Number(formData.get(k)));
+  const row = {
+    allowance_pct: n("allowance_pct"), allowance_cap: n("allowance_cap"),
+    wager_min: n("wager_min"), wager_max: n("wager_max"), wager_step: n("wager_step"),
+    trailer_url: text(formData, "trailer_url"), updated_at: new Date().toISOString(),
+  };
+  if (Object.values(row).some((v) => typeof v === "number" && (!Number.isFinite(v) || v < 1)) || row.wager_min > row.wager_max) {
+    done("/admin/season", { message: "Check the numbers: all must be positive and min ≤ max." });
+  }
+  const { error } = await supabase.from("season_settings").update(row).eq("id", 1);
+  done("/admin/season", error);
+}
+
+export async function saveTier(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const closes = text(formData, "closes_at");
+  const amount = Math.trunc(Number(formData.get("amount")));
+  if (!closes || !(amount >= 1 && amount <= 100000)) done("/admin/season", { message: "Amount 1–100,000 and a deadline are required." });
+  const { error } = await supabase.from("jackpot_tiers").update({
+    title: text(formData, "title") ?? "Untitled", amount, closes_at: fromLocalInput(closes),
+  }).eq("tier", Number(formData.get("tier")));
+  done("/admin/season", error);
+}
+
+// ── Contestants ──────────────────────────────────────────────
+export async function importContestants(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const { rows, errors } = parseContestantList(text(formData, "list") ?? "");
+  if (errors.length) done("/admin/contestants", { message: errors.slice(0, 2).join(" · ") });
+  if (!rows.length) done("/admin/contestants", { message: "Paste at least one contestant." });
+  const { data: existing } = await supabase.from("contestants").select("id, number, name").returns<Pick<Contestant, "id" | "number" | "name">[]>();
+  const source = text(formData, "source") ?? "Manual import";
+  for (const r of rows) {
+    const match = (existing ?? []).find((c) => (r.number !== null && c.number === r.number) || c.name.toLowerCase() === r.name.toLowerCase());
+    const row = { name: r.name, number: r.number, country: r.country, country_code: r.country_code, source };
+    const { error } = match
+      ? await supabase.from("contestants").update(row).eq("id", match.id)
+      : await supabase.from("contestants").insert(row);
+    if (error) done("/admin/contestants", { message: `${r.name}: ${error.message}` });
+  }
+  done("/admin/contestants", null, "imported");
+}
+
+export async function saveContestant(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const id = text(formData, "id");
+  const num = text(formData, "number");
+  const cc = text(formData, "country_code")?.toUpperCase() ?? null;
+  const row = {
+    name: text(formData, "name"),
+    number: num ? Math.trunc(Number(num)) : null,
+    country: text(formData, "country"),
+    country_code: cc && /^[A-Z]{2}$/.test(cc) ? cc : null,
+  };
+  if (!row.name) done("/admin/contestants", { message: "Name is required." });
+  const { error } = id ? await supabase.from("contestants").update(row).eq("id", id) : await supabase.from("contestants").insert(row);
+  done("/admin/contestants", error);
+}
+
+export async function deleteContestant(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const { error } = await supabase.from("contestants").delete().eq("id", String(formData.get("id")));
+  done("/admin/contestants", error && { message: error.code === "23503" ? "Someone has a ticket or bet on this contestant, so it can't be deleted." : error.message });
+}
+
+// ── Results (private staging → approve & publish) ────────────
+export async function stageResults(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const { data: cs } = await supabase.from("contestants").select("id, number, name").returns<Pick<Contestant, "id" | "number" | "name">[]>();
+  const { rows, errors } = parseResults(text(formData, "results") ?? "", cs ?? []);
+  if (errors.length) done("/admin/results?reveal=1", { message: errors.slice(0, 2).join(" · ") });
+  const source = text(formData, "source") ?? "Manual entry";
+  for (const r of rows) {
+    const { error } = await supabase.from("contestant_results").upsert({
+      contestant_id: r.contestant_id, eliminated_episode: r.eliminated_episode, finish_position: r.finish_position,
+      source, updated_at: new Date().toISOString(),
+    });
+    if (error) done("/admin/results?reveal=1", error);
+  }
+  done("/admin/results?reveal=1", null, "saved");
+}
+
+export async function setWinner(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const id = text(formData, "contestant_id");
+  const { error: e1 } = await supabase.from("contestant_results").update({ is_winner: false }).eq("is_winner", true);
+  if (e1) done("/admin/results?reveal=1", e1);
+  if (id) {
+    const { error } = await supabase.from("contestant_results").upsert({ contestant_id: id, is_winner: true, eliminated_episode: null, updated_at: new Date().toISOString() });
+    done("/admin/results?reveal=1", error);
+  }
+  done("/admin/results?reveal=1");
+}
+
+export async function approveResults(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const through = Math.trunc(Number(formData.get("through")));
+  const crown = formData.get("crown") === "on";
+  const { data, error } = await supabase.rpc("approve_results", { p_through: through, p_crown_winner: crown });
+  if (error) done(`/admin/results?reveal=1&through=${through}`, error);
+  // Draft a Journal edition for each newly settled round. Failure here never
+  // affects the results, which are already committed.
+  for (const roundId of ((data as { rounds?: string[] })?.rounds ?? [])) {
+    await draftEdition(supabase, roundId, { overwrite: false });
+  }
+  done("/admin/results", null, "published");
+}
+
+// ── Journal ──────────────────────────────────────────────────
+export async function generateJournal(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const res = await draftEdition(supabase, String(formData.get("round_id")), { overwrite: true });
+  done("/admin/journal", res.ok ? null : { message: res.note }, "journal");
+}
+
+export async function saveJournal(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const headline = text(formData, "headline");
+  const body = text(formData, "body");
+  if (!headline || !body) done("/admin/journal", { message: "Headline and body are required." });
+  const { error } = await supabase.from("journal_editions").update({
+    headline: headline.slice(0, 200), body: body.slice(0, 20000), source: "manual", updated_at: new Date().toISOString(),
+  }).eq("id", String(formData.get("id")));
+  done("/admin/journal", error);
+}
+
+export async function setJournalPublished(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const publish = formData.get("publish") === "true";
+  const { error } = await supabase.from("journal_editions").update({
+    status: publish ? "published" : "draft", published_at: publish ? new Date().toISOString() : null,
+  }).eq("id", String(formData.get("id")));
+  done("/admin/journal", error, publish ? "journal" : "saved");
+}
+
+export async function reinstateContestant(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const id = String(formData.get("id"));
+  await supabase.from("contestant_results").update({ eliminated_episode: null }).eq("contestant_id", id);
+  const { error } = await supabase.from("contestants").update({ status: "active", eliminated_episode: null }).eq("id", id);
+  done("/admin/results?reveal=1", error);
+}

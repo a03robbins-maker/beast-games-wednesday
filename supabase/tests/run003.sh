@@ -1,0 +1,171 @@
+#!/bin/bash
+# Usage: supabase/tests/run003.sh <repo>
+# Tests migration 003 (the Beast Bucks economy) on a fresh local database.
+# Needs the same local Postgres 16 as run.sh.
+R=$1; P="psql -h /var/tmp/bgw-pg -p 5499 -U postgres -q -At"
+$P -c "drop database if exists e" -c "create database e" >/dev/null
+P="$P -d e"; T=$(dirname "$0")
+$P -v ON_ERROR_STOP=1 -f $T/stubs.sql >/dev/null 2>&1 || { echo "stubs failed"; exit 1; }
+$P -v ON_ERROR_STOP=1 -f $R/supabase/schema.sql >/dev/null 2>&1 || { echo "schema failed"; exit 1; }
+A=00000000-0000-0000-0000-00000000000a; B=00000000-0000-0000-0000-00000000000b
+C=00000000-0000-0000-0000-00000000000c; D=00000000-0000-0000-0000-00000000000d; E=00000000-0000-0000-0000-00000000000e
+$P -c "insert into auth.users (id,email) values ('$A','alex@x.com'),('$B','bob@x.com'),('$C','cat@x.com'),('$D','dan@x.com')" >/dev/null
+$P -c "update profiles set is_admin=true, display_name='Alex' where id='$A'; update profiles set display_name='Bob' where id='$B';
+       update profiles set display_name='Cat' where id='$C'; update profiles set display_name='Dan' where id='$D'" >/dev/null
+$P -v ON_ERROR_STOP=1 -f $R/supabase/migrations/002_season.sql >/dev/null 2>&1 || { echo "002 failed"; exit 1; }
+# A pre-existing champion pick must carry over as a jackpot ticket.
+$P -c "insert into contestants(id,number,name) values ('c0000000-0000-0000-0000-000000000009',9,'Legacy Pick');
+       insert into champion_picks(user_id,contestant_id) values ('$A','c0000000-0000-0000-0000-000000000009')" >/dev/null
+for i in 1 2; do
+  out=$($P -v ON_ERROR_STOP=1 -f $R/supabase/migrations/003_economy.sql 2>&1 | grep -v NOTICE)
+  [ -n "$(echo "$out" | grep -i error)" ] && { echo "003 run $i failed: $out"; exit 1; }
+done
+echo "PASS  migrations 002 + 003 ran (003 twice)"
+pass=0; fail=0
+t(){ out=$($P -v ON_ERROR_STOP=1 -c "set role authenticated; set request.jwt.claim.sub='$2'; $3" 2>&1); rc=$?
+  last=$(echo "$out" | tail -1)
+  case "$4" in ok) [ $rc -eq 0 ] && r=PASS || r=FAIL;; fail) [ $rc -ne 0 ] && r=PASS || r=FAIL;;
+    =*) [ $rc -eq 0 ] && [ "$last" = "${4#=}" ] && r=PASS || r=FAIL;; esac
+  [ $r = PASS ] && pass=$((pass+1)) || fail=$((fail+1))
+  echo "$r  $1 ${out:+-> $(echo "$last" | cut -c1-90)}"; }
+su(){ $P -c "$1" >/dev/null; }
+bal(){ t "$1" "$2" "select balance from my_wallet()" "=$3"; }
+c(){ echo "c0000000-0000-0000-0000-00000000000$1"; }
+su "insert into contestants(id,number,name) values ('$(c 1)',1,'Ann'),('$(c 2)',2,'Ben'),('$(c 3)',3,'Cy'),('$(c 4)',4,'Di'),('$(c 5)',5,'Ed'),('$(c 6)',6,'Fay'),('$(c 7)',7,'Gus')"
+
+echo "--- carry-over + mega jackpot"
+t "legacy pick became a 100,000 BB ticket" $A "select jackpot from jackpot_tickets where user_id='$A'" "=100000"
+t "current tier is The Blind Bet" $B "select title from current_jackpot_tier()" "=The Blind Bet"
+t "B locks Fay for 100,000" $B "select lock_jackpot_ticket('$(c 6)')" "=100000"
+t "B cannot change ticket" $B "select lock_jackpot_ticket('$(c 1)')" fail
+t "B cannot delete ticket" $B "delete from jackpot_tickets where user_id='$B'" fail
+t "C also picks Fay" $C "select lock_jackpot_ticket('$(c 6)')" "=100000"
+t "member cannot read others' tickets" $B "select count(*) from jackpot_tickets" "=1"
+t "board hides others' picks while open" $B "select count(contestant) from jackpot_board()" "=1"
+t "board shows everyone's status" $B "select count(*) from jackpot_board()" "=3"
+su "update jackpot_tiers set closes_at = now() - interval '1 day' where tier = 1"
+t "after tier 1, D gets The Early Investor" $D "select lock_jackpot_ticket('$(c 2)')" "=40000"
+t "member cannot edit tiers" $B "update jackpot_tiers set amount=1 where tier=2; select amount from jackpot_tiers where tier=2" "=40000"
+t "old pick_champion retired" $B "select pick_champion('$(c 1)')" fail
+
+echo "--- rounds: admin control"
+t "member cannot create round" $B "insert into betting_rounds(name,episodes) values ('x','{1}')" fail
+R1=r0000000-0000-0000-0000-000000000001; R1=$(echo $R1 | sed 's/r/a/')
+t "admin creates round for episodes 1-3" $A "insert into betting_rounds(id,name,episodes) values ('$R1','Premiere','{1,2,3}') returning wager_max" "=500"
+t "unscheduled round rejects bets" $B "select place_survival_bet('$R1','$(c 3)',100)" fail
+t "admin opens betting now" $A "update betting_rounds set opens_at=now()-interval '1 second' where id='$R1'" ok
+t "B allowance is 500" $B "select allowance from my_round('$R1')" "=500"
+t "wager 75 rejected (steps of 50)" $B "select place_survival_bet('$R1','$(c 3)',75)" fail
+t "wager 600 rejected (max 500)" $B "select place_survival_bet('$R1','$(c 3)',600)" fail
+t "bet 300 on Cy" $B "select place_survival_bet('$R1','$(c 3)',300)" ok
+t "bet 200 on Di" $B "select place_survival_bet('$R1','$(c 4)',200)" ok
+t "third bet blocked by 500 allowance" $B "select place_survival_bet('$R1','$(c 5)',50)" fail
+t "changing Cy to 250 frees 50" $B "select place_survival_bet('$R1','$(c 3)',250)" ok
+t "now a third bet of 50 fits" $B "select place_survival_bet('$R1','$(c 5)',50)" ok
+t "only one bet per contestant" $B "select count(*) from survival_bets where user_id='$B' and contestant_id='$(c 3)'" "=1"
+t "C: three bets" $C "select place_survival_bet('$R1','$(c 1)',50), place_survival_bet('$R1','$(c 2)',50), place_survival_bet('$R1','$(c 4)',50)" ok
+t "C: fourth bet blocked (max three)" $C "select place_survival_bet('$R1','$(c 5)',50)" fail
+t "member cannot insert bets directly" $B "insert into survival_bets(round_id,user_id,contestant_id,wager) values ('$R1','$B','$(c 7)',50)" fail
+t "B available = 1000 - 500 on the line" $B "select available from my_wallet()" "=500"
+t "others' bets hidden while open" $C "select count(*) from survival_bets where user_id='$B'" "=0"
+t "admin pauses betting" $A "update betting_rounds set paused=true where id='$R1'" ok
+t "paused round rejects bets" $C "select cancel_survival_bet('$R1','$(c 1)')" fail
+su "update betting_rounds set paused=false where id='$R1'"
+t "episode change blocked once bets exist" $A "update betting_rounds set episodes='{1,2}' where id='$R1'" fail
+t "admin closes betting now" $A "update betting_rounds set closes_at=now() where id='$R1'" ok
+t "closed round rejects bets" $D "select place_survival_bet('$R1','$(c 1)',50)" fail
+t "bets visible to all after close" $C "select count(*) from survival_bets where user_id='$B'" "=3"
+t "member cannot change round limits" $A "update betting_rounds set allowance_cap=99999 where id='$R1'" fail
+
+echo "--- spoiler protection"
+t "member cannot read staged results" $B "select count(*) from contestant_results" "=0"
+t "member cannot stage results" $B "insert into contestant_results(contestant_id,eliminated_episode) values ('$(c 3)',2)" fail
+t "admin stages: Cy out ep 2, Ann out ep 5" $A "insert into contestant_results(contestant_id,eliminated_episode) values ('$(c 3)',2),('$(c 1)',5)" ok
+t "unapproved: Cy still active publicly" $B "select status from contestants where id='$(c 3)'" "=active"
+t "unapproved: balances unchanged" $B "select balance from my_wallet()" "=1000"
+t "member cannot preview results" $B "select preview_results(3)" fail
+t "member cannot approve results" $B "select approve_results(3)" fail
+t "preview shows 1 elimination" $A "select jsonb_array_length(preview_results(3)->'eliminated')" "=1"
+t "preview: B loses on Cy" $A "select outcome from jsonb_to_recordset(preview_results(3)->'bets') as x(player text, contestant text, outcome text) where player='Bob' and contestant='Cy'" "=lost"
+
+echo "--- approve & publish"
+t "approve through episode 3" $A "select (approve_results(3)->>'bets_settled')" "=6"
+t "Cy now eliminated publicly" $B "select status from contestants where id='$(c 3)'" "=eliminated"
+t "Ann (ep 5) still active" $B "select status from contestants where id='$(c 1)'" "=active"
+bal "B: -250 +200 +50 = 1000" $B 1000
+bal "C: three winners +150" $C 1150
+t "approving again pays nothing twice" $A "select (approve_results(3)->>'bets_settled')" "=0"
+bal "B unchanged after re-approval" $B 1000
+t "round is settled" $B "select status from betting_rounds where id='$R1'" "=settled"
+t "snapshots recorded" $B "select count(*) from balance_snapshots where batch=1" "=4"
+
+echo "--- federal reserve + allowance"
+su "set role authenticated; set request.jwt.claim.sub='$A'; select admin_adjust('$D', -975, 'test: crash')"
+t "D settles at 25 (rating F after approval)" $A "select (approve_results(3)->>'batch')" "=3"
+t "D rated F" $D "select rating from balance_snapshots where user_id='$D' order by batch desc limit 1" "=F"
+t "downgrade logged in activity" $D "select count(*) from activity where kind='downgrade' and user_id='$D'" "=1"
+R2=a0000000-0000-0000-0000-000000000002
+t "combined round: episodes 4-7 (Dec 23 skipped)" $A "insert into betting_rounds(id,name,episodes,opens_at) values ('$R2','Weeks 2+3','{4,5,6,7}',now()-interval '1 second')" ok
+t "D's allowance after bailout is 50" $D "select allowance from my_round('$R2')" "=50"
+bal "D topped up to exactly 100" $D 100
+t "bailout recorded once" $D "select count(*) from ledger where user_id='$D' and kind='bailout'" "=1"
+t "reopen round (close + open)" $A "update betting_rounds set closes_at=now() where id='$R2'; update betting_rounds set closes_at=null where id='$R2'" ok
+t "reopening: no second bailout" $D "select bailout||'/'||allowance from my_round('$R2')" "=75/50"
+bal "D still 100" $D 100
+t "C allowance = floor(1150*50%/50)*50 = 550" $C "select allowance from my_round('$R2')" "=550"
+t "B allowance 500" $B "select allowance from my_round('$R2')" "=500"
+su "insert into auth.users (id,email) values ('$E','eve@x.com')"
+t "late joiner gets 1000 + 500 allowance" $E "select allowance from my_round('$R2')" "=500"
+t "late joiner can still win 40,000" $E "select lock_jackpot_ticket('$(c 7)')" "=40000"
+
+echo "--- prop bets share the allowance"
+Q=b0000000-0000-0000-0000-000000000001
+su "insert into questions(id,prompt,options,locks_at,round_id) values ('$Q','Teams challenge?','{Yes,No}',now()+interval '1 day','$R2')"
+t "B prop bet 400" $B "select place_prediction('$Q',0,400)" ok
+t "B survival 150 exceeds remaining 100" $B "select place_survival_bet('$R2','$(c 2)',150)" fail
+t "B survival 100 fits" $B "select place_survival_bet('$R2','$(c 2)',100)" ok
+t "bet on eliminated Cy rejected" $C "select place_survival_bet('$R2','$(c 3)',50)" fail
+t "D cannot overspend 100 BB balance" $D "select place_survival_bet('$R2','$(c 2)',100)" fail
+t "D bets 50" $D "select place_survival_bet('$R2','$(c 2)',50)" ok
+
+echo "--- void and refund"
+t "void round R2" $A "select void_round('$R2')->>'survival_refunded'" "=2"
+t "B stake released" $B "select available from my_wallet()" "=1000"
+t "B prop refunded" $B "select outcome from predictions where question_id='$Q' and user_id='$B'" "=void"
+t "voided round rejects bets" $B "select place_survival_bet('$R2','$(c 4)',50)" fail
+
+echo "--- BeastPay"
+R3=a0000000-0000-0000-0000-000000000003
+su "insert into betting_rounds(id,name,episodes,opens_at) values ('$R3','Week 4','{8}',now())"
+t "B pays C 2 BB" $B "select send_bb('$C',2,'Thoughts and prayers.')" "=0"
+t "B cannot send more this round" $B "select send_bb('$C',1,'more')" fail
+t "C cannot send 3 BB" $C "select send_bb('$B',3,null)" fail
+t "C sends 1 then 1" $C "select send_bb('$B',1,null), send_bb('$D',1,'For your retirement.')" ok
+t "C third transfer blocked" $C "select send_bb('$D',1,null)" fail
+t "cannot pay yourself" $D "select send_bb('$D',1,null)" fail
+t "transfer in activity feed" $B "select body from activity where kind='transfer' order by id limit 1" '=Bob paid Cat 2 BB — "Thoughts and prayers."'
+t "member cannot insert transfers" $B "insert into transfers(from_user,to_user,amount,round_key) values ('$C','$B',100,'x')" fail
+su "update betting_rounds set opens_at=now()+interval '1 hour' where id='$R3'"
+R4=a0000000-0000-0000-0000-000000000004
+su "insert into betting_rounds(id,name,episodes,opens_at) values ('$R4','Week 5','{9}',now())"
+t "new round: B can send again" $B "select send_bb('$C',1,null)" "=1"
+
+echo "--- mega jackpot payout"
+su "insert into contestant_results(contestant_id,is_winner) values ('$(c 6)',true) on conflict (contestant_id) do update set is_winner=true"
+t "crown requires approval call by admin" $B "select crown_champion('$(c 6)')" fail
+t "approve finale and crown" $A "select (approve_results(10, true)->>'eliminated')" "=1"
+t "B paid 100,000 jackpot" $B "select amount from ledger where user_id='$B' and kind='jackpot'" "=100000"
+t "C paid 100,000 too" $C "select amount from ledger where user_id='$C' and kind='jackpot'" "=100000"
+t "D's eliminated pick paid nothing" $D "select count(*) from ledger where user_id='$D' and kind='jackpot'" "=0"
+t "crowning again pays nothing" $A "select crown_champion('$(c 6)')" "=0"
+t "different champion refused" $A "select crown_champion('$(c 2)')" fail
+t "Fay is the winner" $B "select status from contestants where id='$(c 6)'" "=winner"
+t "upgrade to AAA logged" $B "select count(*) from activity where kind='upgrade' and user_id='$B'" "=1"
+
+echo "--- members can't reach internals"
+for f in "take_snapshot()" "ensure_round_entries('$R1')" "balance_of('$B')" "void_round('$R1')" "void_survival_bet('$R1')"; do
+  t "member calls $f" $B "select $f" fail; done
+t "member cannot write activity" $B "insert into activity(kind,body) values ('x','fake news')" fail
+t "member cannot publish journal" $B "insert into journal_editions(headline,body,status) values ('x','y','published')" fail
+t "anon cannot read ledger rows" "" "reset role; set role anon; select * from economy_ledger()" fail
+echo "=== $pass passed, $fail failed"

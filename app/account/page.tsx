@@ -1,5 +1,6 @@
 import { requireUser } from "@/lib/auth";
-import { getWallet } from "@/lib/data";
+import { getProfiles, getWallet } from "@/lib/data";
+import { CreditReport } from "@/components/CreditReport";
 import { MESSAGES } from "@/lib/season";
 import { Avatar } from "@/components/Avatar";
 import { BB } from "@/components/BB";
@@ -13,7 +14,8 @@ export const metadata = { title: "Your profile" };
 export default async function AccountPage({ searchParams }: { searchParams: Promise<{ welcome?: string }> }) {
   const { welcome } = await searchParams;
   const { supabase, user, profile } = await requireUser("/account");
-  const wallet = await getWallet(supabase);
+  const [wallet, profiles] = await Promise.all([getWallet(supabase), getProfiles(supabase)]);
+  const mine = profiles.find((p) => p.id === user.id);
   const name = profile?.display_name || user.email?.split("@")[0] || "";
 
   return (
@@ -39,6 +41,8 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           <form action={removeAvatar}><button type="submit" className="link">Remove photo</button></form>
         )}
       </section>
+
+      {mine && !welcome && <section className="card"><CreditReport p={mine} /></section>}
 
       <form action={saveName} className="card stack">
         {welcome && <input type="hidden" name="welcome" value="1" />}

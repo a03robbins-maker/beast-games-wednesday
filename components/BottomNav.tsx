@@ -4,10 +4,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const TABS = [
-  { href: "/", label: "Hub", icon: "🏟️" },
-  { href: "/champion", label: "Champion", icon: "👑" },
+  { href: "/", label: "Home", icon: "🏟️" },
+  { href: "/jackpot", label: "Jackpot", icon: "💰" },
   { href: "/bets", label: "Bets", icon: "💸" },
   { href: "/leaderboard", label: "Ranks", icon: "🏆" },
+  { href: "/journal", label: "Journal", icon: "📰" },
   { href: "/event", label: "Party", icon: "🍿" },
 ];
 

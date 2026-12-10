@@ -1,36 +1,46 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
-import { getSettings, getStandings } from "@/lib/data";
-import { ordinal, type Ranked } from "@/lib/season";
-import type { Contestant } from "@/lib/types";
+import { getProfiles, getRounds, getSettings, touchOpenRounds } from "@/lib/data";
+import { computeAwards, ticketLabel, type Profile } from "@/lib/economy";
+import { ordinal } from "@/lib/season";
 import { Avatar } from "@/components/Avatar";
 import { BBHelp } from "@/components/BB";
 import { Confetti } from "@/components/Confetti";
+import { CreditReport } from "@/components/CreditReport";
+import { SendForm } from "./SendForm";
 
 export const metadata = { title: "Leaderboard" };
 export const dynamic = "force-dynamic";
 
-function Delta({ r }: { r: Ranked }) {
-  if (r.change === null) return <span className="delta muted">new</span>;
-  if (r.change === 0) return <span className="delta muted">–</span>;
-  return <span className={`delta ${r.change > 0 ? "up" : "down"}`}>{Math.abs(r.change)}</span>;
+function Change({ p }: { p: Profile }) {
+  if (p.change === null) return <span className="small muted">—</span>;
+  if (p.change === 0) return <span className="small muted">±0</span>;
+  return <span className={`small ${p.change > 0 ? "up" : "down"}`}>{p.change > 0 ? "▲" : "▼"} {Math.abs(p.change).toLocaleString("en-US")}</span>;
 }
 
 export default async function LeaderboardPage() {
   const { supabase, user } = await requireUser("/leaderboard");
-  const [rows, settings, { data: cs }] = await Promise.all([
-    getStandings(supabase),
+  await touchOpenRounds(supabase, await getRounds(supabase));
+  const [rows, settings, { data: key }] = await Promise.all([
+    getProfiles(supabase),
     getSettings(supabase),
-    supabase.from("contestants").select("id, number, name, eliminated").returns<Pick<Contestant, "id" | "number" | "name" | "eliminated">[]>(),
+    supabase.from("transfers").select("amount, round_key").eq("from_user", user.id),
   ]);
-  const contestant = new Map((cs ?? []).map((c) => [c.id, c]));
-  const me = rows.find((r) => r.user_id === user.id);
+  // BeastPay allowance left this round (the database has the final say).
+  const { data: roundKey } = await supabase.from("betting_rounds").select("id, opens_at").lte("opens_at", new Date().toISOString())
+    .order("opens_at", { ascending: false }).limit(1).maybeSingle<{ id: string }>();
+  const currentKey = roundKey?.id ?? "preseason";
+  const sent = (key ?? []).filter((t) => t.round_key === currentKey).reduce((n, t) => n + t.amount, 0);
+  const left = Math.max(0, (settings.transfer_limit ?? 2) - sent);
+  const me = rows.find((r) => r.id === user.id);
   const podium = [rows[1], rows[0], rows[2]];
+  const ended = !!settings.winner_declared_at;
+  const awards = ended ? computeAwards(rows) : [];
 
   return (
     <main className="theme-ranks stack" style={{ gap: 16 }}>
       {me?.crown && <Confetti id={`lb-lead-${me.balance}`} />}
-      {settings.winner_declared_at && <Confetti id={`lb-final-${settings.winner_declared_at}`} />}
+      {ended && <Confetti id={`lb-final-${settings.winner_declared_at}`} />}
       <div className="page-head">
         <p className="kicker">Official standings</p>
         <h1><span className="metal">Leaderboard</span></h1>
@@ -41,49 +51,70 @@ export default async function LeaderboardPage() {
         <div className="podium" aria-label="Top three">
           {podium.map((r, i) =>
             r ? (
-              <div key={r.user_id} className={`podium-spot p${r.rank <= 3 ? r.rank : [2, 1, 3][i]}`}>
+              <div key={r.id} className={`podium-spot p${r.rank <= 3 ? r.rank : [2, 1, 3][i]}`}>
                 {r.crown && <span className="crown" aria-label="First place">👑</span>}
-                <Avatar name={r.display_name} url={r.avatar_url} size={i === 1 ? 72 : 56} />
-                <span className="name">{r.display_name}</span>
+                <Avatar name={r.name} url={r.avatar_url} size={i === 1 ? 72 : 56} />
+                <span className="name">{r.name}</span>
                 <span className="small muted">{r.balance.toLocaleString("en-US")} BB</span>
                 <div className="podium-block">{r.rank}</div>
               </div>
-            ) : (
-              <div key={i} />
-            ),
+            ) : <div key={i} />,
           )}
         </div>
       )}
 
-      <div className="ranks">
-        {rows.map((r, i) => {
-          const pick = r.champion_id ? contestant.get(r.champion_id) : null;
+      {ended && (
+        <section className="stack">
+          <h2 className="center">🏅 Season awards</h2>
+          <div className="awards">
+            {awards.map((a) => (
+              <div key={a.key} className="card card-gold stack" style={{ gap: 4 }}>
+                <strong>{a.title}</strong>
+                <span className="small muted">{a.blurb}</span>
+                <span>{a.winners.length ? a.winners.join(" & ") : <span className="muted">Nobody qualified</span>}</span>
+                {a.winners.length > 0 && a.value && <span className="small">{a.value}</span>}
+              </div>
+            ))}
+          </div>
+          <p className="center small muted">Honorary titles. Worth exactly as much as Beast Bucks.</p>
+        </section>
+      )}
+
+      <div className="board">
+        {rows.map((r) => {
+          const t = ticketLabel(r.ticket);
           return (
-            <div key={r.user_id} className={`card rank-row ${r.user_id === user.id ? "me" : ""}`} style={{ animationDelay: `${Math.min(i, 12) * 40}ms` }}>
-              <div className="pos">{r.crown ? "👑" : r.clown ? "🤡" : r.rank}</div>
-              <Avatar name={r.display_name} url={r.avatar_url} size={44} />
-              <div className="who">
-                <strong>{r.display_name}{r.user_id === user.id ? " (you)" : ""}</strong>
-                <div className="title-tag">{r.title}</div>
-                <div className="small muted">
-                  {r.accuracy === null ? "No bets settled" : `${Math.round(r.accuracy * 100)}% accurate (${r.correct}/${r.settled})`}
-                  {pick && <> · 👑 #{pick.number} {pick.name}{pick.eliminated ? " (out)" : ""}</>}
+            <details key={r.id} id={`p-${r.id}`} className={r.id === user.id ? "me" : ""}>
+              <summary>
+                <span className="rk">{r.crown ? "👑" : r.rank}</span>
+                <Avatar name={r.name} url={r.avatar_url} size={40} />
+                <span className="who">
+                  <strong>{r.name}{r.id === user.id ? " (you)" : ""}</strong>
+                  <span className="chips">
+                    <span className={`rating r-${r.rating.code}`} title={r.rating.title}>{r.rating.code}</span>
+                    <span className={`badge ${t.tone === "muted" ? "" : t.tone}`} style={{ fontSize: ".68rem" }}>💰 {t.text}</span>
+                    {r.bailouts > 0 && <span className="badge" style={{ fontSize: ".68rem" }}>🏦 ×{r.bailouts}</span>}
+                  </span>
+                </span>
+                <span className="bal">{r.balance.toLocaleString("en-US")}<br /><Change p={r} /></span>
+              </summary>
+              <CreditReport p={r} />
+              {r.id !== user.id && (
+                <div style={{ padding: "0 14px 14px" }}>
+                  <SendForm to={r.id} name={r.name} left={Math.min(left, 2)} />
                 </div>
-              </div>
-              <div style={{ textAlign: "right" }}>
-                <strong>{r.balance.toLocaleString("en-US")}</strong>
-                <div><Delta r={r} /></div>
-              </div>
-            </div>
+              )}
+            </details>
           );
         })}
       </div>
       {me && (
         <p className="center muted small">
-          You are {ordinal(me.rank)} of {rows.length}. Arrows show places gained or lost this week.{" "}
+          You are {ordinal(me.rank)} of {rows.length}. Tap anyone for their BeastCredit report or to send BB.{" "}
           <Link href="/bets">Improve your situation</Link>
         </p>
       )}
+      <p className="center small muted">Building generational wealth that cannot be inherited, withdrawn or spent.</p>
     </main>
   );
 }

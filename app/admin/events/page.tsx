@@ -27,6 +27,9 @@ function EventForm({ event, members, address }: { event?: WatchEvent; members: M
         <label>Public location label (anyone can see)<input name="location" defaultValue={event?.location ?? ""} placeholder="e.g. Alex's place" /></label>
         <label>Street address (signed-in members only)<input name="address" defaultValue={address ?? ""} maxLength={300} /></label>
       </div>
+      <label className="row" style={{ gap: 8 }}>
+        <input type="checkbox" name="cancelled" defaultChecked={!!event?.cancelled} style={{ width: "auto" }} /> Cancelled / skipped (hidden from the homepage)
+      </label>
       <label>Host notes<textarea name="notes" defaultValue={event?.notes ?? ""} placeholder="Parking, door code, bring a chair…" /></label>
       <div><SubmitButton pending="Saving…">{event ? "Save changes" : "Add watch party"}</SubmitButton></div>
     </form>

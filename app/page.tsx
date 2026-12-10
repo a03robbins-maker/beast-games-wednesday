@@ -1,7 +1,10 @@
 import { getCurrentUser } from "@/lib/auth";
-import { getEvents, getSettings, getStandings, getWallet } from "@/lib/data";
+import {
+  currentRound, getActivity, getEvents, getLatestJournal, getMyRound, getProfiles, getRounds, getSettings, getTiers,
+  getWallet, roundAccepting, touchOpenRounds,
+} from "@/lib/data";
+import { bailoutMessage, jackpotState, ratingNotice, type RatingCode } from "@/lib/economy";
 import { pickNextEvent, youtubeId } from "@/lib/season";
-import type { Contestant } from "@/lib/types";
 import { Arena } from "./_home/Arena";
 import { Hub } from "./_home/Hub";
 import { tickerItems } from "./_home/ticker";
@@ -20,20 +23,41 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
     return <Arena next={next} faces={(faces ?? []) as string[]} trailerId={youtubeId(settings.trailer_url)} now={now} />;
   }
 
-  const weekAgo = new Date(now - 7 * 864e5).toISOString();
-  const [wallet, standings, { data: pick }, openBets, { count: bailouts }] = await Promise.all([
+  const rounds = await getRounds(supabase);
+  await touchOpenRounds(supabase, rounds, now);
+  const round = currentRound(rounds, now);
+  const [wallet, profiles, activity, journal, tiers, mr, { data: snaps }] = await Promise.all([
     getWallet(supabase),
-    getStandings(supabase),
-    supabase.from("champion_picks").select("contestants(name, eliminated)").eq("user_id", user.id)
-      .maybeSingle<{ contestants: Pick<Contestant, "name" | "eliminated"> | null }>(),
-    supabase.from("questions").select("*", { count: "exact", head: true }).eq("status", "open")
-      .gt("locks_at", new Date(now).toISOString()).then((r) => r.count ?? 0),
-    supabase.from("ledger").select("*", { count: "exact", head: true }).eq("user_id", user.id)
-      .eq("kind", "bailout").gte("created_at", weekAgo),
+    getProfiles(supabase),
+    getActivity(supabase, 8),
+    getLatestJournal(supabase),
+    getTiers(supabase),
+    round ? getMyRound(supabase, round.id) : Promise.resolve(null),
+    supabase.from("balance_snapshots").select("batch, rating, created_at").eq("user_id", user.id)
+      .order("batch", { ascending: false }).limit(2),
   ]);
-  const ticker = await tickerItems(supabase, standings, next);
+  const me = profiles.find((p) => p.id === user.id);
+  const leader = profiles.find((p) => p.crown);
+  const ticker = await tickerItems(supabase, {
+    leaderName: leader?.name ?? null,
+    bailouts: profiles.reduce((n, p) => n + p.bailouts, 0),
+    headline: journal?.headline ?? null,
+  }, next);
   const name = profile?.display_name || user.email?.split("@")[0] || "Contestant";
 
+  // Personal notices (all from published data).
+  const notices: { tone: "gold" | "bad" | ""; text: string }[] = [];
+  if (mr && mr.bailout > 0) notices.push({ tone: "gold", text: `🏦 ${bailoutMessage(me?.bailouts ?? 0)} +${mr.bailout} BB.` });
+  const [latest, prev] = (snaps ?? []) as { rating: RatingCode; created_at: string }[];
+  if (latest && prev && now - new Date(latest.created_at).getTime() < 8 * 864e5) {
+    const n = ratingNotice(prev.rating, latest.rating);
+    if (n) notices.push({ tone: n.includes("alarmed") || n.includes("crisis") ? "bad" : "gold", text: `${n.includes("alarmed") || n.includes("crisis") ? "📉" : "📈"} BeastCredit: ${prev.rating} → ${latest.rating}. ${n}` });
+  }
+  if (me?.ticket?.status === "eliminated" && !settings.winner_declared_at) {
+    notices.push({ tone: "bad", text: "🕯️ Your Mega Jackpot pick has been eliminated. Your retirement plan has officially collapsed." });
+  }
+
+  const jp = jackpotState(tiers, now);
   return (
     <>
       {error === "admins-only" && <p className="error center">That page is for admins only.</p>}
@@ -41,14 +65,16 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
         name={name}
         avatarUrl={profile?.avatar_url ?? null}
         wallet={wallet}
-        me={standings.find((s) => s.user_id === user.id)}
-        players={standings.length}
+        me={me}
+        players={profiles.length}
         next={next}
         ticker={ticker}
-        openBets={openBets}
-        championName={pick?.contestants?.name ?? null}
-        championOut={!!pick?.contestants?.eliminated}
-        bailedOut={(bailouts ?? 0) > 0}
+        round={round ? { name: round.name, accepting: roundAccepting(round, now), closes_at: round.closes_at, opens_at: round.opens_at, bets: mr?.bets ?? 0 } : null}
+        jackpot={{ open: jp.current?.amount ?? null, closes_at: jp.current?.closes_at ?? null }}
+        notices={notices}
+        activity={activity}
+        headline={journal ? { id: journal.id, text: journal.headline } : null}
+        seasonOver={!!settings.winner_declared_at}
         now={now}
       />
     </>

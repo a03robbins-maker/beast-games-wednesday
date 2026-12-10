@@ -4,38 +4,34 @@ import { BB } from "@/components/BB";
 import { Confetti } from "@/components/Confetti";
 import { Countdown } from "@/components/Countdown";
 import { Ticker } from "@/components/Ticker";
-import { formatLongDate, formatTime } from "@/lib/format";
-import { MESSAGES, ordinal, type Ranked } from "@/lib/season";
-import type { Wallet, WatchEvent } from "@/lib/types";
+import type { Profile } from "@/lib/economy";
+import { formatLongDate, formatShortDate, formatTime } from "@/lib/format";
+import { MESSAGES, ordinal } from "@/lib/season";
+import type { Activity, Wallet, WatchEvent } from "@/lib/types";
+
+const ICON: Record<string, string> = {
+  bailout: "🏦", ticket: "🎟️", collapse: "🕯️", upgrade: "📈", downgrade: "📉", transfer: "💸", jackpot: "💰",
+};
 
 export function Hub({
-  name,
-  avatarUrl,
-  wallet,
-  me,
-  players,
-  next,
-  ticker,
-  openBets,
-  championName,
-  championOut,
-  bailedOut,
-  now,
+  name, avatarUrl, wallet, me, players, next, ticker, round, jackpot, notices, activity, headline, seasonOver, now,
 }: {
   name: string;
   avatarUrl: string | null;
   wallet: Wallet;
-  me: Ranked | undefined;
+  me: Profile | undefined;
   players: number;
   next: WatchEvent | null;
   ticker: string[];
-  openBets: number;
-  championName: string | null;
-  championOut: boolean;
-  bailedOut: boolean;
+  round: { name: string; accepting: boolean; closes_at: string | null; opens_at: string | null; bets: number } | null;
+  jackpot: { open: number | null; closes_at: string | null };
+  notices: { tone: "gold" | "bad" | ""; text: string }[];
+  activity: Activity[];
+  headline: { id: string; text: string } | null;
+  seasonOver: boolean;
   now: number;
 }) {
-  const leading = me?.crown;
+  const ticket = me?.ticket;
   return (
     <>
       <Ticker items={ticker} />
@@ -49,56 +45,63 @@ export function Hub({
             </div>
           </div>
 
-          {leading && (
+          {me?.crown && (
             <>
               <div className="banner">👑 {MESSAGES.firstPlace} You are in first place.</div>
-              <Confetti id={`lead-${me?.balance}`} />
+              <Confetti id={`lead-${me.balance}`} />
             </>
           )}
-          {bailedOut && <div className="banner">🏦 {MESSAGES.bailout} +100 BB.</div>}
-          {championOut && <div className="banner bad">🕯️ {championName} was eliminated. {MESSAGES.championEliminated}</div>}
+          {notices.map((n, i) => <div key={i} className={`notice ${n.tone}`}>{n.text}</div>)}
 
           <div className="stat-row">
             <div className="card card-gold stat">
               <div className="label">Your fortune</div>
               <div className="value metal">{wallet.balance.toLocaleString("en-US")}</div>
-              <div className="small muted">
-                <BB amount={wallet.available} /> available
-              </div>
+              <div className="small muted"><BB amount={wallet.available} /> available</div>
             </div>
-            <Link href="/leaderboard" className="card stat" style={{ color: "inherit" }}>
-              <div className="label">Your rank</div>
-              <div className="value">{me ? ordinal(me.rank) : "—"}</div>
-              <div className="small muted">
-                of {players} · {me?.title ?? "Professional Guesser"}
-              </div>
+            <Link href={`/leaderboard#p-${me?.id ?? ""}`} className="card stat" style={{ color: "inherit" }}>
+              <div className="label">Rank · BeastCredit</div>
+              <div className="value">{me ? ordinal(me.rank) : "—"} <span className={`rating r-${me?.rating.code ?? "A"}`}>{me?.rating.code ?? "A"}</span></div>
+              <div className="small muted">of {players} · {me?.rating.title ?? "Financially Stable"}</div>
             </Link>
           </div>
         </section>
+
+        {headline && (
+          <Link href={`/journal/${headline.id}`} className="card stack" style={{ color: "inherit", gap: 4 }}>
+            <span className="kicker" style={{ margin: 0 }}>📰 Beast Street Journal</span>
+            <strong style={{ fontSize: "1.15rem" }}>{headline.text}</strong>
+          </Link>
+        )}
 
         {next && (
           <Link href={`/events/${next.id}`} className="card stack center" style={{ color: "inherit" }}>
             <p className="kicker" style={{ margin: 0 }}>Next: {next.title}</p>
             <Countdown target={next.starts_at} serverNow={now} size="md" done="HAPPENING NOW" />
-            <span className="muted small">{formatLongDate(next.starts_at)} · {formatTime(next.starts_at)}</span>
+            <span className="muted small">{formatLongDate(next.starts_at)} · {formatTime(next.starts_at)}{next.location ? ` · ${next.location}` : ""}</span>
           </Link>
         )}
 
         <nav className="nav-cards" aria-label="Game">
-          <Link href="/champion" className="nav-card nc-champion">
-            <span className="nc-icon" aria-hidden="true">👑</span>
-            <span className="nc-title">Who wins it all?</span>
-            <span className="nc-sub">{championName ? `Your pick: ${championName}` : "Pick your champion"}</span>
+          <Link href="/jackpot" className="nav-card nc-champion">
+            <span className="nc-icon" aria-hidden="true">💰</span>
+            <span className="nc-title">Mega Jackpot</span>
+            <span className="nc-sub">
+              {ticket ? `Your ticket: ${ticket.jackpot.toLocaleString("en-US")} BB${ticket.status === "eliminated" ? " (collapsed)" : ""}`
+                : jackpot.open ? `${jackpot.open.toLocaleString("en-US")} BB — act now` : "Entries closed"}
+            </span>
           </Link>
           <Link href="/bets" className="nav-card nc-bets">
             <span className="nc-icon" aria-hidden="true">💸</span>
             <span className="nc-title">Place your bets</span>
-            <span className="nc-sub">{openBets ? `${openBets} open market${openBets === 1 ? "" : "s"}` : "Markets closed"}</span>
+            <span className="nc-sub">
+              {!round ? "Markets closed" : round.accepting ? `Open · ${round.bets}/3 survival bets placed` : "Awaiting results"}
+            </span>
           </Link>
           <Link href="/leaderboard" className="nav-card nc-ranks">
             <span className="nc-icon" aria-hidden="true">🏆</span>
             <span className="nc-title">Leaderboard</span>
-            <span className="nc-sub">{me ? `You're ${ordinal(me.rank)}` : "See the standings"}</span>
+            <span className="nc-sub">{seasonOver ? "Final standings & awards" : me ? `You're ${ordinal(me.rank)}` : "See the standings"}</span>
           </Link>
           <Link href="/event" className="nav-card nc-event">
             <span className="nc-icon" aria-hidden="true">🍿</span>
@@ -107,9 +110,28 @@ export function Hub({
           </Link>
         </nav>
 
-        <p className="center">
-          <Link href="/rules" className="btn secondary">📜 How it works</Link>
-        </p>
+        {round?.accepting && round.closes_at && (
+          <Link href="/bets" className="card stack center" style={{ color: "inherit" }}>
+            <p className="kicker" style={{ margin: 0 }}>{round.name}: betting closes in</p>
+            <Countdown target={round.closes_at} serverNow={now} size="sm" done="CLOSED" />
+          </Link>
+        )}
+
+        {activity.length > 0 && (
+          <section className="card stack">
+            <h2 style={{ margin: 0 }}>Market activity</h2>
+            <ul className="feed">
+              {activity.map((a) => (
+                <li key={a.id}>
+                  <span aria-hidden="true">{ICON[a.kind] ?? "📣"}</span>
+                  <span>{a.body} <span className="when">· {formatShortDate(a.created_at)}</span></span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        <p className="center small muted">The world&apos;s least consequential financial market. · <Link href="/rules">How it works</Link></p>
       </main>
     </>
   );

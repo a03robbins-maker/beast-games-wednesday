@@ -1,12 +1,13 @@
 import { requireAdmin } from "@/lib/auth";
-import { getEvents } from "@/lib/data";
+import { getEvents, getRounds, roundAccepting } from "@/lib/data";
 import { formatDateTime, toLocalInput } from "@/lib/format";
 import { pickNextEvent } from "@/lib/season";
-import type { Prediction, Question, WatchEvent } from "@/lib/types";
+import type { Prediction, Question, Round, WatchEvent } from "@/lib/types";
 import { SubmitButton } from "@/components/Buttons";
 import { deleteQuestion, resolveQuestion, saveQuestion } from "../actions";
 
-function QuestionForm({ q, events, defaultEvent }: { q?: Question; events: WatchEvent[]; defaultEvent?: WatchEvent | null }) {
+function QuestionForm({ q, events, rounds, defaultEvent }: { q?: Question; events: WatchEvent[]; rounds: Round[]; defaultEvent?: WatchEvent | null }) {
+  const open = rounds.filter((r) => r.status === "open");
   return (
     <form action={saveQuestion} className="stack">
       {q && <input type="hidden" name="id" value={q.id} />}
@@ -17,6 +18,13 @@ function QuestionForm({ q, events, defaultEvent }: { q?: Question; events: Watch
       </label>
       <div className="grid">
         <label>
+          Betting round (uses its window and limits)
+          <select name="round_id" defaultValue={q ? q.round_id ?? "" : open[0]?.id ?? ""}>
+            <option value="">— none: stand-alone with its own deadline —</option>
+            {open.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+          </select>
+        </label>
+        <label>
           Week
           <select name="event_id" defaultValue={q?.event_id ?? defaultEvent?.id ?? ""}>
             <option value="">— none —</option>
@@ -24,9 +32,9 @@ function QuestionForm({ q, events, defaultEvent }: { q?: Question; events: Watch
           </select>
         </label>
         <label>
-          Betting closes (Central Time)
-          <input type="datetime-local" name="locks_at" required
-            defaultValue={q ? toLocalInput(q.locks_at) : defaultEvent ? toLocalInput(defaultEvent.starts_at) : undefined} />
+          Stand-alone deadline (CT, ignored for round props)
+          <input type="datetime-local" name="locks_at"
+            defaultValue={q && !q.round_id ? toLocalInput(q.locks_at) : undefined} />
         </label>
       </div>
       <div><SubmitButton pending="Saving…">{q ? "Save changes" : "Create question"}</SubmitButton></div>
@@ -37,8 +45,9 @@ function QuestionForm({ q, events, defaultEvent }: { q?: Question; events: Watch
 export default async function AdminQuestions() {
   const { supabase } = await requireAdmin();
   const now = Date.now();
-  const [events, { data: qs }, { data: preds }] = await Promise.all([
+  const [events, rounds, { data: qs }, { data: preds }] = await Promise.all([
     getEvents(supabase),
+    getRounds(supabase),
     supabase.from("questions").select("*").order("locks_at", { ascending: false }).returns<Question[]>(),
     supabase.from("predictions").select("question_id, option_index, wager").returns<Pick<Prediction, "question_id" | "option_index" | "wager">[]>(),
   ]);
@@ -48,20 +57,22 @@ export default async function AdminQuestions() {
 
   return (
     <div className="stack" style={{ gap: 20 }}>
-      <h1>Bets</h1>
+      <h1>Prop bets (optional)</h1>
       <p className="muted" style={{ margin: 0 }}>
-        Aim for 3–5 questions a week. Members bet 50/100/250 BB; right wins the wager, wrong loses it.
-        Settle each question after its deadline. A question can only be settled once.
+        Optional extra markets. Survival bets run the game on their own; add a prop only when you have a fun one. Round props share
+        the round&apos;s betting window and limits. Settle each prop once its betting has closed; it can only be settled once.
       </p>
 
       <section className="card card-gold">
         <h2>New question</h2>
-        <QuestionForm events={events} defaultEvent={next} />
+        <QuestionForm events={events} rounds={rounds} defaultEvent={next} />
       </section>
 
       {questions.map((q) => {
         const bets = betsOn(q.id);
-        const locked = new Date(q.locks_at).getTime() <= now;
+        const round = rounds.find((r) => r.id === q.round_id);
+        const locked = round ? !roundAccepting(round, now) && !!round.opens_at && new Date(round.opens_at).getTime() <= now
+          : new Date(q.locks_at).getTime() <= now;
         const ev = events.find((e) => e.id === q.event_id);
         return (
           <section key={q.id} className="card stack">
@@ -72,7 +83,7 @@ export default async function AdminQuestions() {
               </span>
             </div>
             <div className="small muted">
-              {ev?.title ?? "No week"} · closes {formatDateTime(q.locks_at)} · {bets.length} bets ·{" "}
+              {round ? round.name : `${ev?.title ?? "No week"} · closes ${formatDateTime(q.locks_at)}`} · {bets.length} bets ·{" "}
               {bets.reduce((n, b) => n + b.wager, 0).toLocaleString("en-US")} BB on the line
             </div>
             <div className="small">
@@ -105,7 +116,7 @@ export default async function AdminQuestions() {
                 <summary className="small muted">Edit{bets.length === 0 ? " or delete" : ""}</summary>
                 <div className="stack" style={{ marginTop: 10 }}>
                   {bets.length > 0 && <p className="small muted" style={{ margin: 0 }}>Answers can&apos;t change once people have bet.</p>}
-                  <QuestionForm q={q} events={events} />
+                  <QuestionForm q={q} events={events} rounds={rounds} />
                   {bets.length === 0 && (
                     <form action={deleteQuestion}>
                       <input type="hidden" name="id" value={q.id} />

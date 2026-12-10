@@ -30,10 +30,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <nav aria-label="Account">
             {user && (
               <span className="desk-only row" style={{ gap: 14, marginRight: 6 }}>
-                <Link href="/champion">Champion</Link>
-                <Link href="/bets">Bets</Link>
+                <Link href="/jackpot">Mega Jackpot</Link>
+                <Link href="/bets">Place your bets</Link>
                 <Link href="/leaderboard">Leaderboard</Link>
-                <Link href="/event">Next party</Link>
+                <Link href="/journal">Journal</Link>
+                <Link href="/event">Next event</Link>
               </span>
             )}
             {profile?.is_admin && (

@@ -1,0 +1,161 @@
+import Link from "next/link";
+import { requireAdmin } from "@/lib/auth";
+import { getSettings } from "@/lib/data";
+import { contestantLabel } from "@/components/ContestantFace";
+import type { Contestant, StagedResult } from "@/lib/types";
+import { SubmitButton } from "@/components/Buttons";
+import { approveResults, reinstateContestant, setWinner, stageResults, voidBet } from "../economy-actions";
+
+type Preview = {
+  eliminated: { id: string; number: number | null; name: string; eliminated_episode: number }[];
+  rounds: { id: string; name: string }[];
+  bets: { id: string; wager: number; player: string; contestant: string; round: string; outcome: "won" | "lost" | "void" }[];
+  tickets: { player: string; contestant: string; jackpot: number }[];
+  winner: { id: string; name: string } | null;
+};
+
+export default async function AdminResults({ searchParams }: { searchParams: Promise<{ reveal?: string; through?: string }> }) {
+  const { reveal, through: t } = await searchParams;
+  const { supabase } = await requireAdmin();
+  const settings = await getSettings(supabase);
+  const published = settings.published_through ?? 0;
+
+  if (reveal !== "1") {
+    return (
+      <div className="stack" style={{ gap: 20 }}>
+        <h1>Results</h1>
+        <section className="card card-gold stack center">
+          <p style={{ margin: 0 }}>Published through <strong>Episode {published || "—"}</strong>. Members only ever see published results.</p>
+          <p className="muted small" style={{ margin: 0 }}>The next screen shows staged eliminations. If you haven&apos;t watched yet, look away.</p>
+          <Link href="/admin/results?reveal=1" className="btn btn-gold">⚠️ Reveal results — contains spoilers</Link>
+        </section>
+      </div>
+    );
+  }
+
+  const [{ data: cs }, { data: staged }] = await Promise.all([
+    supabase.from("contestants").select("*").order("number", { nullsFirst: false }).order("name").returns<Contestant[]>(),
+    supabase.from("contestant_results").select("*").returns<StagedResult[]>(),
+  ]);
+  const contestants = cs ?? [];
+  const stagedEps = (staged ?? []).map((s) => s.eliminated_episode ?? 0);
+  const through = Math.max(1, Number(t) || Math.max(published + 1, ...stagedEps));
+  const { data: preview, error } = await supabase.rpc("preview_results", { p_through: through });
+  const p = preview as Preview | null;
+  const label = (id: string) => { const c = contestants.find((x) => x.id === id); return c ? contestantLabel(c) : "?"; };
+  const totals = (p?.bets ?? []).reduce((acc, b) => ({ won: acc.won + (b.outcome === "won" ? b.wager : 0), lost: acc.lost + (b.outcome === "lost" ? b.wager : 0) }), { won: 0, lost: 0 });
+  const winnerStaged = (staged ?? []).find((s) => s.is_winner);
+
+  return (
+    <div className="stack" style={{ gap: 20 }}>
+      <h1>Results <span className="badge bad">Spoilers</span></h1>
+
+      <section className="card stack">
+        <h2>1 · Enter eliminations (private)</h2>
+        <p className="small muted" style={{ margin: 0 }}>
+          One per line: <code>number or name, episode[, finishing position]</code>. Use <code>safe</code> as the episode to clear a mistake.
+          Nothing here is visible to members until you approve.
+        </p>
+        <form action={stageResults} className="stack">
+          <textarea name="results" className="mono" rows={5} placeholder={"17, 3\nMarcus Bell, 3, 412"} />
+          <label>Source<input name="source" placeholder="e.g. Episode 3 broadcast / openthreadnews.com" /></label>
+          <div><SubmitButton pending="Saving…">Save staged results</SubmitButton></div>
+        </form>
+        {(staged ?? []).some((s) => s.eliminated_episode) && (
+          <table className="admin-table">
+            <thead><tr><th>Contestant</th><th>Ep.</th><th>Status</th></tr></thead>
+            <tbody>
+              {(staged ?? []).filter((s) => s.eliminated_episode).sort((a, b) => a.eliminated_episode! - b.eliminated_episode!).map((s) => {
+                const c = contestants.find((x) => x.id === s.contestant_id);
+                return (
+                  <tr key={s.contestant_id}>
+                    <td>{label(s.contestant_id)}</td>
+                    <td>{s.eliminated_episode}</td>
+                    <td>{c?.status === "eliminated" ? "Published" : <span className="badge">Staged</span>}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      <section className="card stack">
+        <h2>2 · Preview through episode</h2>
+        <form className="row" method="get">
+          <input type="hidden" name="reveal" value="1" />
+          <label style={{ width: 160 }}>Last episode watched<input type="number" name="through" min={1} max={99} defaultValue={through} /></label>
+          <button type="submit" className="secondary">Update preview</button>
+        </form>
+        {error && <p className="error">{error.message}</p>}
+        {p && (
+          <div className="stack small">
+            <div><strong>Newly eliminated ({p.eliminated.length}):</strong> {p.eliminated.map((e) => `${e.name} (ep ${e.eliminated_episode})`).join(", ") || "none"}</div>
+            <div><strong>Rounds settling:</strong> {p.rounds.map((r) => r.name).join(", ") || "none (no open round ends by this episode)"}</div>
+            <div><strong>Bets resolving ({p.bets.length}):</strong> pays out {totals.won.toLocaleString("en-US")} BB, collects {totals.lost.toLocaleString("en-US")} BB</div>
+            {p.bets.length > 0 && (
+              <table className="admin-table">
+                <thead><tr><th>Player</th><th>Bet</th><th>Result</th><th /></tr></thead>
+                <tbody>
+                  {p.bets.map((b) => (
+                    <tr key={b.id}>
+                      <td>{b.player}</td>
+                      <td>{b.wager} on {b.contestant}</td>
+                      <td className={b.outcome === "won" ? "up" : b.outcome === "lost" ? "down" : "muted"}>{b.outcome === "won" ? `+${b.wager}` : b.outcome === "lost" ? `−${b.wager}` : "refund"}</td>
+                      <td>
+                        <form action={voidBet}><input type="hidden" name="id" value={b.id} /><SubmitButton className="link" confirm="Refund this bet?">Void</SubmitButton></form>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            <div><strong>Jackpot tickets collapsing:</strong> {p.tickets.map((x) => `${x.player} (${x.contestant}, ${x.jackpot.toLocaleString("en-US")})`).join(", ") || "none"}</div>
+          </div>
+        )}
+      </section>
+
+      <section className="card stack">
+        <h2>Season winner (finale only)</h2>
+        <form action={setWinner} className="row">
+          <select name="contestant_id" defaultValue={winnerStaged?.contestant_id ?? ""} style={{ flex: 1 }}>
+            <option value="">— not decided —</option>
+            {contestants.filter((c) => c.status !== "eliminated").map((c) => <option key={c.id} value={c.id}>{contestantLabel(c)}</option>)}
+          </select>
+          <SubmitButton className="secondary">Stage winner</SubmitButton>
+        </form>
+        {settings.winner_contestant_id && <p className="small" style={{ margin: 0 }}>👑 Champion crowned and jackpots paid.</p>}
+      </section>
+
+      <form action={approveResults} className="card card-gold stack">
+        <input type="hidden" name="through" value={through} />
+        <h2>3 · Approve &amp; publish</h2>
+        <p className="small" style={{ margin: 0 }}>
+          Publishes eliminations through Episode {through}, settles {p?.bets.length ?? 0} bets, updates jackpot tickets, the leaderboard and
+          BeastCredit, and drafts the Beast Street Journal. Safe to repeat: nothing pays twice.
+        </p>
+        {p?.winner && !settings.winner_contestant_id && (
+          <label className="row" style={{ gap: 8 }}><input type="checkbox" name="crown" style={{ width: "auto" }} /> Also crown {p.winner.name} and pay Mega Jackpots</label>
+        )}
+        <SubmitButton className="btn-gold btn-huge" pending="Publishing…" confirm={`Publish results through Episode ${through}? Members will see them immediately.`}>
+          APPROVE &amp; PUBLISH RESULTS
+        </SubmitButton>
+      </form>
+
+      {contestants.some((c) => c.status === "eliminated") && (
+        <details className="card">
+          <summary>Returning contestant? Reinstate</summary>
+          <div className="stack small" style={{ marginTop: 8 }}>
+            {contestants.filter((c) => c.status === "eliminated").map((c) => (
+              <form key={c.id} action={reinstateContestant} className="row between">
+                <input type="hidden" name="id" value={c.id} />
+                <span>{contestantLabel(c)} (ep {c.eliminated_episode ?? "?"})</span>
+                <SubmitButton className="link" confirm={`Reinstate ${c.name}? Already-settled bets are not changed.`}>Reinstate</SubmitButton>
+              </form>
+            ))}
+          </div>
+        </details>
+      )}
+    </div>
+  );
+}

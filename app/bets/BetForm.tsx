@@ -4,19 +4,20 @@ import { useState } from "react";
 import { SubmitButton } from "@/components/Buttons";
 import { placeBet } from "./actions";
 
-const WAGERS = [50, 100, 250] as const;
-
 export function BetForm({
   questionId,
   options,
   current,
   available,
+  steps,
 }: {
   questionId: string;
   options: string[];
   current: { option: number; wager: number } | null;
   /** Available balance, with this question's current wager already added back. */
   available: number;
+  /** Allowed wagers for this market. */
+  steps: number[];
 }) {
   const [option, setOption] = useState<number | null>(current?.option ?? null);
   const [wager, setWager] = useState<number | null>(current?.wager ?? null);
@@ -35,7 +36,7 @@ export function BetForm({
         ))}
       </div>
       <div className="wagers" role="group" aria-label="Your wager">
-        {WAGERS.map((w) => (
+        {steps.map((w) => (
           <button key={w} type="button" className="wager" aria-pressed={wager === w} disabled={w > available}
             onClick={() => setWager(w)} title={w > available ? "Not enough Beast Bucks" : undefined}>
             {w}

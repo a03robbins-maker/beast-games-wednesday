@@ -5,8 +5,15 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { errorText } from "@/lib/data";
 
-// Balances never change here: the database function checks the deadline,
-// the wager and the available balance under a row lock.
+// Balances never change here: the database checks the window, the limits,
+// the allowance and the available balance under a row lock.
+
+function back(error: { message?: string } | null, toast: string, hash = "") {
+  revalidatePath("/bets");
+  revalidatePath("/");
+  if (error) redirect(`/bets?err=${encodeURIComponent(errorText(error))}${hash}`);
+  redirect(`/bets?toast=${toast}${hash}`);
+}
 
 export async function placeBet(formData: FormData) {
   const { supabase } = await requireUser("/bets");
@@ -16,17 +23,31 @@ export async function placeBet(formData: FormData) {
     p_option: Number(formData.get("option")),
     p_wager: Number(formData.get("wager")),
   });
-  revalidatePath("/bets");
-  revalidatePath("/");
-  if (error) redirect(`/bets?err=${encodeURIComponent(errorText(error))}#q-${q}`);
-  redirect(`/bets?toast=prediction#q-${q}`);
+  back(error, "prediction", `#q-${q}`);
 }
 
 export async function withdrawBet(formData: FormData) {
   const { supabase } = await requireUser("/bets");
   const q = String(formData.get("question_id") ?? "");
   const { error } = await supabase.rpc("withdraw_prediction", { p_question: q });
-  revalidatePath("/bets");
-  if (error) redirect(`/bets?err=${encodeURIComponent(errorText(error))}#q-${q}`);
-  redirect(`/bets?toast=withdrawn#q-${q}`);
+  back(error, "withdrawn", `#q-${q}`);
+}
+
+export async function placeSurvival(formData: FormData) {
+  const { supabase } = await requireUser("/bets");
+  const { error } = await supabase.rpc("place_survival_bet", {
+    p_round: String(formData.get("round_id") ?? ""),
+    p_contestant: String(formData.get("contestant_id") ?? ""),
+    p_wager: Number(formData.get("wager")),
+  });
+  back(error, "survival", "#survival");
+}
+
+export async function cancelSurvival(formData: FormData) {
+  const { supabase } = await requireUser("/bets");
+  const { error } = await supabase.rpc("cancel_survival_bet", {
+    p_round: String(formData.get("round_id") ?? ""),
+    p_contestant: String(formData.get("contestant_id") ?? ""),
+  });
+  back(error, "cancelled", "#survival");
 }

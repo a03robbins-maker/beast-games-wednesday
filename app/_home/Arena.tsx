@@ -6,9 +6,9 @@ import { formatLongDate, formatTime } from "@/lib/format";
 import type { WatchEvent } from "@/lib/types";
 
 const FEATURES = [
-  { icon: "👑", title: "Pick a champion", body: "Choose who wins it all. Get it right: +1,000 Beast Bucks." },
-  { icon: "💸", title: "Place your bets", body: "A few questions every week. Bet 50, 100 or 250. Win it or lose it." },
-  { icon: "🍿", title: "Show up", body: "Wednesdays. Snacks. Screaming at the television. Attendance is noted." },
+  { icon: "💰", title: "Win the Mega Jackpot", body: "Pick the season winner early. Up to 100,000 Beast Bucks. One pick, no take-backs." },
+  { icon: "💸", title: "Bet on survival", body: "Back three contestants a round. Survive: double. Eliminated: gone." },
+  { icon: "🍿", title: "Show up", body: "Watch parties, snacks, screaming at the television. Attendance is noted." },
   { icon: "🏆", title: "Dominate", body: "Richest player wins eternal glory and absolutely nothing else." },
 ];
 
