@@ -78,10 +78,24 @@ supabase/schema.sql        tables, trigger, RLS policies, seed watch nights
 
    Magic links only redirect to URLs on this list.
 
-> **Email limits:** Supabase's built-in email sender is rate-limited to a few
-> emails per hour and is meant for testing. Before you invite the whole group,
-> set up custom SMTP (for example Resend or Postmark) under
-> **Authentication → Emails → SMTP Settings**.
+5. **Email sending (required before inviting anyone).** Supabase's built-in
+   sender only emails your own team and only a few per hour. Use Resend:
+   - In Resend, add the domain and add its DNS records in Namecheap. They all go
+     on new hosts (`resend._domainkey`, `send`, `rsend`, `_dmarc`), so root MX
+     and TXT email forwarding is untouched. Keep **Enable receiving** off.
+   - Create a **Sending access** API key and paste it only into Supabase
+     **Authentication → Emails → SMTP Settings**: host `smtp.resend.com`,
+     port `465`, username `resend`, sender `watchparty@robbinz.space`.
+6. **Email templates (so links work on any device).** In
+   **Authentication → Emails → Templates**, set the body of both
+   **Magic Link** and **Confirm signup** to:
+   ```html
+   <h2>Sign in to Beast Games Wednesday</h2>
+   <p><a href="https://beastgames.robbinz.space/auth/callback?token_hash={{ .TokenHash }}&type=email">Click here to sign in</a></p>
+   <p>If you didn't ask for this, you can ignore this email.</p>
+   ```
+   The default `{{ .ConfirmationURL }}` link only works in the same browser
+   that requested it, so it fails when people tap it on their phones.
 
 ### 2. Run it locally
 
@@ -130,6 +144,10 @@ git push -u origin main
    | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | your anon public key |
    | `NEXT_PUBLIC_SITE_URL` | `https://beastgames.robbinz.space` |
    | `NEXT_PUBLIC_TIMEZONE` | `America/New_York` (or your zone) |
+
+   Choose type **Config**, not Secret: Vercel won't save `NEXT_PUBLIC_*`
+   variables as Secrets. Paste the values themselves, not the names Supabase
+   shows next to them.
 
 3. **Deploy.** Every later push to `main` redeploys automatically.
 
