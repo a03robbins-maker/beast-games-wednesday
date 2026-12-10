@@ -60,7 +60,7 @@ export default async function AdminQuestions() {
       <h1>Prop bets (optional)</h1>
       <p className="muted" style={{ margin: 0 }}>
         Optional extra markets. Survival bets run the game on their own; add a prop only when you have a fun one. Round props share
-        the round&apos;s betting window and limits. Settle each prop once its betting has closed; it can only be settled once.
+        the round&apos;s betting window and limits. Props are normally settled on the Results page with everything else; you can also settle one here.
       </p>
 
       <section className="card card-gold">

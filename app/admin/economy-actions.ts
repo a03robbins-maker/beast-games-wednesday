@@ -6,7 +6,7 @@ import { requireAdmin } from "@/lib/auth";
 import { parseContestantList, parseEpisodes, parseResults } from "@/lib/economy";
 import { fromLocalInput } from "@/lib/format";
 import { draftEdition } from "@/lib/journal";
-import type { Contestant } from "@/lib/types";
+import type { Contestant, Round } from "@/lib/types";
 
 // Commissioner actions for the Beast Bucks economy. Every action re-checks
 // admin status; RLS, column grants and the database functions back this up.
@@ -193,8 +193,37 @@ export async function approveResults(formData: FormData) {
   const { supabase } = await requireAdmin();
   const through = Math.trunc(Number(formData.get("through")));
   const crown = formData.get("crown") === "on";
+  const back = `/admin/results?reveal=1&through=${through}`;
+
+  // Prop answers chosen on the same screen ("prop:<question id>" → option or "void").
+  const answers = [...formData.entries()]
+    .filter(([k, v]) => k.startsWith("prop:") && String(v) !== "")
+    .map(([k, v]) => ({ id: k.slice(5), answer: String(v) }));
+  if (answers.length) {
+    // Betting on a prop must be closed before it can be settled.
+    const { data: qs } = await supabase.from("questions").select("id, round_id").in("id", answers.map((a) => a.id));
+    const roundIds = [...new Set((qs ?? []).map((q) => q.round_id).filter(Boolean))] as string[];
+    const nowIso = new Date().toISOString();
+    const { data: rs } = roundIds.length
+      ? await supabase.from("betting_rounds").select("*").in("id", roundIds).returns<Round[]>()
+      : { data: [] as Round[] };
+    for (const r of rs ?? []) {
+      if (r.status === "open" && (!r.closes_at || r.closes_at > nowIso)) {
+        await supabase.from("betting_rounds").update({ closes_at: nowIso }).eq("id", r.id);
+      }
+    }
+    for (const a of answers) {
+      const { error } = await supabase.rpc("resolve_question", {
+        p_question: a.id, p_correct: a.answer === "void" ? null : Number(a.answer),
+      });
+      if (error) done(back, { message: `Prop bet: ${error.message}` });
+    }
+  }
+
+  // Survival bets, eliminations, jackpot tickets, snapshot (after the props,
+  // so BeastCredit and the leaderboard include prop payouts).
   const { data, error } = await supabase.rpc("approve_results", { p_through: through, p_crown_winner: crown });
-  if (error) done(`/admin/results?reveal=1&through=${through}`, error);
+  if (error) done(back, error);
   // Draft a Journal edition for each newly settled round. Failure here never
   // affects the results, which are already committed.
   for (const roundId of ((data as { rounds?: string[] })?.rounds ?? [])) {

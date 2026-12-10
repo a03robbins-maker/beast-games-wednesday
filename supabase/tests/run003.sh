@@ -162,6 +162,18 @@ t "different champion refused" $A "select crown_champion('$(c 2)')" fail
 t "Fay is the winner" $B "select status from contestants where id='$(c 6)'" "=winner"
 t "upgrade to AAA logged" $B "select count(*) from activity where kind='upgrade' and user_id='$B'" "=1"
 
+echo "--- prop settled on the approve screen (close round, resolve, approve)"
+R6=a0000000-0000-0000-0000-000000000006; Q6=b0000000-0000-0000-0000-000000000006
+su "insert into betting_rounds(id,name,episodes,opens_at) values ('$R6','Prop round','{20}',now()-interval '1 hour')"
+su "insert into questions(id,prompt,options,locks_at,round_id) values ('$Q6','Anyone cry?','{Yes,No}','2099-01-01','$R6')"
+t "D bets 50 on Yes" $D "select place_prediction('$Q6',0,50) is not null" "=t"
+t "cannot settle while betting is open" $A "select resolve_question('$Q6',0) is not null" fail
+t "admin closes the round" $A "update betting_rounds set closes_at=now() where id='$R6'" ok
+t "admin settles the prop" $A "select (resolve_question('$Q6',0)->>'won')::int" "=1"
+t "prop paid once" $A "select count(*) from ledger where kind='prediction' and ref='$Q6'" "=1"
+t "approve settles the round" $A "select approve_results(20) ? 'batch'" "=t"
+t "snapshot includes the prop win" $A "select (select balance from balance_snapshots where user_id='$D' order by batch desc limit 1) = (select sum(amount) from ledger where user_id='$D')" "=t"
+t "round settled" $A "select status from betting_rounds where id='$R6'" "=settled"
 echo "--- members can't reach internals"
 for f in "take_snapshot()" "ensure_round_entries('$R1')" "balance_of('$B')" "void_round('$R1')" "void_survival_bet('$R1')"; do
   t "member calls $f" $B "select $f" fail; done

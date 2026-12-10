@@ -2,7 +2,8 @@ import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { getSettings } from "@/lib/data";
 import { contestantLabel } from "@/components/ContestantFace";
-import type { Contestant, StagedResult } from "@/lib/types";
+import type { Contestant, Question, Round, StagedResult } from "@/lib/types";
+import { roundAccepting } from "@/lib/data";
 import { SubmitButton } from "@/components/Buttons";
 import { approveResults, reinstateContestant, setWinner, stageResults, voidBet } from "../economy-actions";
 
@@ -33,9 +34,11 @@ export default async function AdminResults({ searchParams }: { searchParams: Pro
     );
   }
 
-  const [{ data: cs }, { data: staged }] = await Promise.all([
+  const [{ data: cs }, { data: staged }, { data: openQs }, { data: rs }] = await Promise.all([
     supabase.from("contestants").select("*").order("number", { nullsFirst: false }).order("name").returns<Contestant[]>(),
     supabase.from("contestant_results").select("*").returns<StagedResult[]>(),
+    supabase.from("questions").select("*").eq("status", "open").order("created_at").returns<Question[]>(),
+    supabase.from("betting_rounds").select("*").returns<Round[]>(),
   ]);
   const contestants = cs ?? [];
   const stagedEps = (staged ?? []).map((s) => s.eliminated_episode ?? 0);
@@ -45,6 +48,16 @@ export default async function AdminResults({ searchParams }: { searchParams: Pro
   const label = (id: string) => { const c = contestants.find((x) => x.id === id); return c ? contestantLabel(c) : "?"; };
   const totals = (p?.bets ?? []).reduce((acc, b) => ({ won: acc.won + (b.outcome === "won" ? b.wager : 0), lost: acc.lost + (b.outcome === "lost" ? b.wager : 0) }), { won: 0, lost: 0 });
   const winnerStaged = (staged ?? []).find((s) => s.is_winner);
+  // Props ready to settle: in a round settling now, in a round whose betting
+  // has closed, or stand-alone and past their deadline.
+  const settlingIds = new Set((p?.rounds ?? []).map((r) => r.id));
+  const nowMs = Date.now();
+  const props = (openQs ?? []).filter((q) => {
+    if (!q.round_id) return new Date(q.locks_at).getTime() <= nowMs;
+    const r = (rs ?? []).find((x) => x.id === q.round_id);
+    return !!r && (settlingIds.has(r.id) || (!roundAccepting(r, nowMs) && !!r.opens_at && new Date(r.opens_at).getTime() <= nowMs));
+  });
+  const roundName = (id: string | null | undefined) => (rs ?? []).find((r) => r.id === id)?.name;
 
   return (
     <div className="stack" style={{ gap: 20 }}>
@@ -131,9 +144,25 @@ export default async function AdminResults({ searchParams }: { searchParams: Pro
         <input type="hidden" name="through" value={through} />
         <h2>3 · Approve &amp; publish</h2>
         <p className="small" style={{ margin: 0 }}>
-          Publishes eliminations through Episode {through}, settles {p?.bets.length ?? 0} bets, updates jackpot tickets, the leaderboard and
+          Publishes eliminations through Episode {through}, settles {p?.bets.length ?? 0} survival bets{props.length ? " and the prop bets you answer" : ""}, updates jackpot tickets, the leaderboard and
           BeastCredit, and drafts the Beast Street Journal. Safe to repeat: nothing pays twice.
         </p>
+        {props.length > 0 && (
+          <div className="stack">
+            <strong>Prop bets</strong>
+            <span className="small muted">Pick each answer. Leave one blank to settle it later.</span>
+            {props.map((q) => (
+              <label key={q.id}>
+                {q.prompt}{q.round_id ? <span className="small muted"> · {roundName(q.round_id)}</span> : null}
+                <select name={`prop:${q.id}`} defaultValue="">
+                  <option value="">— settle later —</option>
+                  {q.options.map((o, i) => <option key={i} value={i}>{o}</option>)}
+                  <option value="void">Void (refund everyone)</option>
+                </select>
+              </label>
+            ))}
+          </div>
+        )}
         {p?.winner && !settings.winner_contestant_id && (
           <label className="row" style={{ gap: 8 }}><input type="checkbox" name="crown" style={{ width: "auto" }} /> Also crown {p.winner.name} and pay Mega Jackpots</label>
         )}
