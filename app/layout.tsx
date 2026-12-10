@@ -1,38 +1,60 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
+import "@fontsource/anton/latin-400.css";
 import { getCurrentUser } from "@/lib/auth";
+import { Avatar } from "@/components/Avatar";
+import { BottomNav } from "@/components/BottomNav";
+import { SoundToggle } from "@/components/SoundToggle";
+import { Toast } from "@/components/Toast";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: { default: "Beast Games Wednesday", template: "%s · Beast Games Wednesday" },
-  description: "Beast Games Season 3 watch nights, every Wednesday Dec 16 – Jan 13.",
+  description: "Five Wednesdays. One champion. Zero financial consequences.",
 };
+
+export const viewport: Viewport = { themeColor: "#07070b", width: "device-width", initialScale: 1 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const { user, profile } = await getCurrentUser();
+  const name = profile?.display_name || user?.email?.split("@")[0] || "";
 
   return (
     <html lang="en">
-      <body>
+      <body className={user ? "signed-in" : ""}>
         <header className="site-header">
           <Link href="/" className="brand">
             Beast Games <span>Wednesday</span>
           </Link>
-          <nav>
-            {profile?.is_admin && <Link href="/admin">Admin</Link>}
+          <nav aria-label="Account">
+            {user && (
+              <span className="desk-only row" style={{ gap: 14, marginRight: 6 }}>
+                <Link href="/champion">Champion</Link>
+                <Link href="/bets">Bets</Link>
+                <Link href="/leaderboard">Leaderboard</Link>
+                <Link href="/event">Next party</Link>
+              </span>
+            )}
+            {profile?.is_admin && (
+              <Link href="/admin" className="icon-btn" title="Control Room" aria-label="Control Room">🎛️</Link>
+            )}
+            <Link href="/rules" className="icon-btn" title="How it works" aria-label="How it works">?</Link>
+            <SoundToggle />
             {user ? (
-              <>
-                <Link href="/account">{profile?.display_name || user.email}</Link>
-                <form action="/auth/signout" method="post">
-                  <button type="submit" className="link">Sign out</button>
-                </form>
-              </>
+              <Link href="/account" className="header-avatar" aria-label="Your profile" title="Your profile">
+                <Avatar name={name} url={profile?.avatar_url} size={40} />
+              </Link>
             ) : (
-              <Link href="/login">Sign in</Link>
+              <Link href="/login" className="btn" style={{ minHeight: 44, padding: "8px 14px" }}>Enter</Link>
             )}
           </nav>
         </header>
+        <Suspense>
+          <Toast />
+        </Suspense>
         {children}
+        {user && <BottomNav />}
       </body>
     </html>
   );

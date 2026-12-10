@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { formatDateTime } from "@/lib/format";
 import type { Attendance, Profile, WatchEvent } from "@/lib/types";
+import { RSVP_LABELS } from "@/lib/season";
 import { setAttended } from "../actions";
 
 export default async function AdminAttendance({
@@ -30,7 +31,7 @@ export default async function AdminAttendance({
 
   return (
     <div className="stack" style={{ gap: 20 }}>
-      <h1>Attendance</h1>
+      <h1>RSVPs &amp; snacks</h1>
       <div className="row">
         {(events ?? []).map((e) => (
           <Link key={e.id} href={`/admin/attendance?event=${e.id}`}
@@ -40,18 +41,19 @@ export default async function AdminAttendance({
         ))}
       </div>
       <p className="muted" style={{ margin: 0 }}>
-        {event.title} · {formatDateTime(event.starts_at)} · {attendedCount} attended
+        {event.title} · {formatDateTime(event.starts_at)} · {(rows ?? []).filter((r) => r.rsvp === "going").length} going · {attendedCount} attended
       </p>
       <div className="card" style={{ overflowX: "auto" }}>
         <table>
-          <thead><tr><th>Member</th><th>RSVP</th><th>Attended</th></tr></thead>
+          <thead><tr><th>Member</th><th>RSVP</th><th>Bringing</th><th>Attended</th></tr></thead>
           <tbody>
             {(members ?? []).map((m) => {
               const row = byUser.get(m.id);
               return (
                 <tr key={m.id}>
                   <td>{m.display_name || m.email}</td>
-                  <td>{row ? row.rsvp.replace("_", " ") : <span className="muted">no reply</span>}</td>
+                  <td>{row ? RSVP_LABELS[row.rsvp] : <span className="muted">no reply</span>}</td>
+                  <td>{row?.bringing === "yes" ? row.snack : <span className="muted">—</span>}</td>
                   <td>
                     <form action={setAttended}>
                       <input type="hidden" name="event_id" value={event.id} />

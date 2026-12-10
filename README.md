@@ -5,53 +5,74 @@ Watch-party app for **Beast Games Season 3**: watch nights every Wednesday,
 
 ## Features
 
-- **Magic-link sign-in.** Members enter their email and click the link; no passwords.
-- **Profiles.** A profile is created automatically on first sign-in (database
-  trigger, with a fallback in the sign-in callback). New members land on
-  `/account` to pick a display name.
-- **Watch nights.** Each night has a page with its episodes, RSVPs (Going / Maybe /
-  Can't make it) and a feedback form.
-- **Feedback API** (`POST /api/feedback`). The sender is taken from the signed-in
-  session cookie. Any `userId` in the request body is ignored, and signed-out
-  requests get `401`.
-- **Admin area** (`/admin`), for admins only:
-  - Overview: member, watch-night and episode counts, plus recent feedback
-  - **Watch nights**: add, edit and delete
-  - **Episodes**: add, edit, delete, and assign to a watch night
-  - **Members**: everyone's RSVP and attendance counts; make or remove admins
-  - **Attendance**: per-night RSVP list with a "mark attended" toggle
+*Outrageous presentation, simple functionality.* All times are **US Central Time**.
+
+- **The Arena** (`/`, signed out): giant countdown to the next party, approved
+  member photos bouncing around, the official trailer (click to load), and an
+  **Enter the Arena** button.
+- **Member hub** (`/`, signed in): welcome, photo, Beast Bucks balance, rank,
+  countdown, four big cards (Champion, Bets, Leaderboard, Next event) and a
+  breaking-news ticker built from real events. Phones get a bottom tab bar.
+- **Who wins it all?** (`/champion`): searchable contestant cards; pick and switch
+  until the deadline (default Dec 23, 6 PM CT); everyone's picks revealed after
+  it; ELIMINATED stamps; +1,000 BB for the correct champion.
+- **Place your bets** (`/bets`): 3–5 admin questions a week, bet 50/100/250 BB,
+  right = +bet, wrong = −bet. Editable until the deadline, locked server-side.
+  Shows balance, money on the line, available, results and transaction history.
+- **Leaderboard** (`/leaderboard`): podium, crown/clown, weekly rank changes,
+  accuracy, automatic titles, champion picks once revealed, confetti.
+- **Watch Party HQ** (`/event` → next party, `/events/[id]`): countdown, host,
+  address and directions (members only), episodes, notes, RSVP (Absolutely /
+  Maybe / Can't make it) with snacks, guest list, snack roster, add to calendar,
+  schedule, volunteer to host, feedback.
+- **How it works** (`/rules`) plus a `?` next to Beast Bucks balances.
+- **Profile** (`/account`): name and photo (resized in the browser, approved by an
+  admin before it appears on the public homepage).
+- **Control Room** (`/admin`): watch parties (hosts, addresses, times), RSVPs and
+  snacks, bet questions (create, edit, settle, void), contestants (photos,
+  eliminations), season settings (champion deadline, trailer, declare champion),
+  members (photo approval, admins), bank (corrections with an audit trail),
+  announcements, episodes.
+- **Sound** is off by default (speaker icon in the header). Animations pause when
+  the tab is hidden and respect "reduce motion".
+
+### The Beast Bucks economy
+
+Everyone starts with 1,000 BB. Balances are an append-only `ledger` table that
+members can read but never write. Every change goes through a database function
+(`place_prediction`, `resolve_question`, `declare_champion`, `admin_adjust`) that
+takes row locks, so bets can't overspend or double-spend, and a unique
+`(user, kind, ref)` key means a question or champion can only pay out once. If a
+member is at 0 after a settlement and has no money on the line, they get a 100 BB
+bailout, at most once per week.
 
 ### How admin access is enforced
-
-Admin access is checked in three places:
 
 1. `app/admin/layout.tsx` and every admin page call `requireAdmin()`.
 2. Every admin server action calls `requireAdmin()` again, because server actions
    can be called directly and the layout check doesn't cover them.
-3. Postgres row-level security (`supabase/schema.sql`) is the backstop. Members
-   can write only their own display name, RSVP and feedback. Only admins can
-   write watch nights and episodes. `is_admin` and `attended` can be changed
-   only through `set_admin()` / `set_attended()`, which check that the caller is
-   an admin, or by you in the Supabase SQL Editor.
+3. Postgres row-level security and the database functions are the backstop.
 
 ## Project layout
 
 ```
 app/
-  page.tsx                 home: list of watch nights
-  events/[id]/             watch-night page, RSVP action
-  login/                   magic-link form
-  auth/callback/route.ts   magic-link landing (creates session + profile)
-  auth/signout/route.ts
-  account/                 display name
-  api/feedback/route.ts    feedback API (session-based)
-  admin/                   admin layout, actions, events/episodes/members/attendance
-components/FeedbackForm.tsx
-lib/auth.ts                getCurrentUser / requireUser / requireAdmin
-lib/supabase/              server client + session refresh
-proxy.ts                   refreshes the Supabase session on each request
-supabase/schema.sql        tables, trigger, RLS policies, seed watch nights
+  page.tsx, _home/         Arena (signed out) / Member hub (signed in)
+  champion/ bets/ leaderboard/ rules/ account/
+  event/                   redirects to the next party
+  events/[id]/             Watch Party HQ, RSVP actions, calendar.ics
+  admin/                   Control Room pages + actions.ts
+components/                Countdown, FloatingFaces, Trailer, Ticker, Toast, BB, …
+lib/season.ts              pure game logic (ranking, titles, ticker, calendar)
+lib/format.ts              Central Time + Beast Bucks formatting
+lib/data.ts                shared Supabase reads
+supabase/schema.sql        original tables (run first)
+supabase/migrations/002_season.sql   expansion: economy, bets, champion, photos
+supabase/tests/            database tests (local Postgres 16): run.sh .
 ```
+
+Tests: `npm test` (logic) and `supabase/tests/run.sh .` (database rules, needs a
+local Postgres listening on the socket configured at the top of `run.sh`).
 
 ---
 
@@ -96,6 +117,13 @@ supabase/schema.sql        tables, trigger, RLS policies, seed watch nights
    ```
    The default `{{ .ConfirmationURL }}` link only works in the same browser
    that requested it, so it fails when people tap it on their phones.
+
+### 1b. Run the expansion migration
+
+In the Supabase **SQL Editor**, paste all of `supabase/migrations/002_season.sql`
+and click **Run**. It only adds things (no data is deleted) and is safe to run
+again. It also creates the public `photos` storage bucket and gives every existing
+member their 1,000 BB starting fortune.
 
 ### 2. Run it locally
 

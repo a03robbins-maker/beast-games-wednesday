@@ -1,0 +1,29 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+
+const TABS = [
+  { href: "/", label: "Hub", icon: "🏟️" },
+  { href: "/champion", label: "Champion", icon: "👑" },
+  { href: "/bets", label: "Bets", icon: "💸" },
+  { href: "/leaderboard", label: "Ranks", icon: "🏆" },
+  { href: "/event", label: "Party", icon: "🍿" },
+];
+
+export function BottomNav() {
+  const path = usePathname();
+  return (
+    <nav className="bottom-nav" aria-label="Main">
+      {TABS.map((t) => {
+        const active = t.href === "/" ? path === "/" : path.startsWith(t.href);
+        return (
+          <Link key={t.href} href={t.href} className={active ? "active" : ""} aria-current={active ? "page" : undefined}>
+            <span aria-hidden="true">{t.icon}</span>
+            {t.label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}

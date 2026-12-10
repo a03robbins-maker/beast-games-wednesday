@@ -8,7 +8,8 @@ export function LoginForm({ next }: { next: string }) {
 
   if (state.sent) {
     return (
-      <div className="card">
+      <div className="card card-gold center">
+        <div style={{ fontSize: "3rem" }} aria-hidden="true">📬</div>
         <h2>Check your email</h2>
         <p>
           We sent a sign-in link to <strong>{state.sent}</strong>. Open it in this same browser to
@@ -25,8 +26,8 @@ export function LoginForm({ next }: { next: string }) {
         Email
         <input type="email" name="email" required autoComplete="email" placeholder="you@example.com" />
       </label>
-      <button type="submit" disabled={pending}>
-        {pending ? "Sending…" : "Email me a sign-in link"}
+      <button type="submit" disabled={pending} className="btn-gold">
+        {pending ? "Summoning…" : "Email me my entry link"}
       </button>
       {state.error && <p className="error">{state.error}</p>}
     </form>
