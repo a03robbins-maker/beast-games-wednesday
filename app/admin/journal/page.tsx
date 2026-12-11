@@ -13,7 +13,7 @@ export default async function AdminJournal() {
     supabase.from("journal_editions").select("*").order("created_at", { ascending: false }).returns<Journal[]>(),
   ]);
   const editions = data ?? [];
-  const settled = rounds.filter((r) => r.status === "settled");
+  const settled = rounds.filter((r) => r.status === "settled" && !r.practice);
   const missing = settled.filter((r) => !editions.some((e) => e.round_id === r.id));
   const aiReady = !!process.env.ANTHROPIC_API_KEY;
 

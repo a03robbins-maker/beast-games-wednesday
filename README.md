@@ -86,6 +86,7 @@ lib/data.ts                shared Supabase reads
 supabase/schema.sql        original tables (run first)
 supabase/migrations/002_season.sql   expansion: economy, bets, champion, photos
 supabase/migrations/003_economy.sql  Beast Bucks economy: jackpot, rounds, credit, journal
+supabase/migrations/004_practice_members.sql  Practice rounds, removing/deleting members
 supabase/tests/            database tests (local Postgres 16): run.sh .
 ```
 
@@ -154,6 +155,21 @@ become locked Mega Jackpot tickets. Then, in the Control Room:
    Jan 6 and Jan 13).
 2. **Contestants**: paste the contestant list (`number, name, country, CC` per line).
 3. **Betting rounds**: create Round 1 with its episodes and open it.
+
+### 1c-2. Practice rounds, member removal, sign-in codes
+
+Paste all of `supabase/migrations/004_practice_members.sql` into the SQL Editor
+and click **Run** (after 003). Additive and safe to re-run.
+
+- **Practice rounds**: when creating a round, tick *Practice round*. Add prop
+  bets to it under Prop bets, then settle it on the Betting rounds page with
+  **Finish practice round**. Play money: balances never change.
+- **Members → Remove** hides a member and blocks betting and sign-in
+  (reversible). Removed members can then be **Deleted forever**.
+- **Sign-in codes**: in Supabase → Authentication → Emails → *Magic Link*,
+  add `{{ .Token }}` to the template so the email carries a 6-digit code as
+  well as the link. Members type the code on the site, which keeps them
+  signed in in the browser they actually use.
 
 ### 1d. (Optional) AI-written Beast Street Journal
 

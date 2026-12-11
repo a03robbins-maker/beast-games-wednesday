@@ -90,6 +90,32 @@ export async function setAdmin(formData: FormData) {
   done("/admin/members", error);
 }
 
+/** Remove (hide + block) or restore a member. Reversible. */
+export async function setMemberRemoved(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const removed = formData.get("removed") === "true";
+  const { data: blocked, error } = await supabase.rpc("set_member_removed", {
+    p_user: String(formData.get("user_id")),
+    p_removed: removed,
+  });
+  if (!error && removed && blocked === false) {
+    // Hidden and unable to bet, but Supabase didn't let us block their sign-in.
+    redirect("/admin/members?toast=removed&note=signin");
+  }
+  done("/admin/members", error, removed ? "removed" : "restored");
+}
+
+/** Permanently delete a member and everything they did. The admin must type
+ *  DELETE to confirm. */
+export async function deleteMemberForever(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  if (String(formData.get("confirm") ?? "").trim().toUpperCase() !== "DELETE") {
+    done("/admin/members", { message: 'Type DELETE in the box to confirm.' });
+  }
+  const { error } = await supabase.rpc("delete_member_forever", { p_user: String(formData.get("user_id")) });
+  done("/admin/members", error, "deleted");
+}
+
 export async function setPhotoApproved(formData: FormData) {
   const { supabase } = await requireAdmin();
   const { error } = await supabase.rpc("set_photo_approved", {

@@ -55,6 +55,7 @@ export default async function AdminResults({ searchParams }: { searchParams: Pro
   const props = (openQs ?? []).filter((q) => {
     if (!q.round_id) return new Date(q.locks_at).getTime() <= nowMs;
     const r = (rs ?? []).find((x) => x.id === q.round_id);
+    if (r?.practice) return false; // settled on the Rounds page
     return !!r && (settlingIds.has(r.id) || (!roundAccepting(r, nowMs) && !!r.opens_at && new Date(r.opens_at).getTime() <= nowMs));
   });
   const roundName = (id: string | null | undefined) => (rs ?? []).find((r) => r.id === id)?.name;

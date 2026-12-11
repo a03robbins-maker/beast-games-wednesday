@@ -27,7 +27,9 @@ export async function saveRound(formData: FormData) {
   const { supabase } = await requireAdmin();
   const id = text(formData, "id");
   const name = text(formData, "name");
-  const episodes = parseEpisodes(text(formData, "episodes") ?? "");
+  const practice = !id && formData.get("practice") === "on";
+  // Practice rounds aren't tied to real episodes ("0" just fills the column).
+  const episodes = parseEpisodes(text(formData, "episodes") ?? "") ?? (practice ? [0] : null);
   if (!name) done("/admin/rounds", { message: "Give the round a name." });
   if (!episodes) done("/admin/rounds", { message: 'Episodes look like "3" or "4-6" or "4, 5, 7".' });
   const opens = text(formData, "opens_at");
@@ -43,8 +45,31 @@ export async function saveRound(formData: FormData) {
   if (row.opens_at && row.closes_at && row.closes_at <= row.opens_at) done("/admin/rounds", { message: "Betting must close after it opens." });
   const { error } = id
     ? await supabase.from("betting_rounds").update(row).eq("id", id)
-    : await supabase.from("betting_rounds").insert(row);
+    : await supabase.from("betting_rounds").insert({ ...row, practice });
   done("/admin/rounds", error, "round");
+}
+
+/** Settle a practice round: answer its props (play money, nothing reaches
+ *  the ledger), refund any left unanswered, and mark it finished. */
+export async function settlePractice(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const id = String(formData.get("id"));
+  const { data: r } = await supabase.from("betting_rounds").select("*").eq("id", id).single<Round>();
+  if (!r?.practice) done("/admin/rounds", { message: "That is not a practice round." });
+  const nowIso = new Date().toISOString();
+  if (!r.closes_at || r.closes_at > nowIso) {
+    const { error } = await supabase.from("betting_rounds").update({ closes_at: nowIso }).eq("id", id);
+    if (error) done("/admin/rounds", error);
+  }
+  for (const [k, v] of formData.entries()) {
+    if (!k.startsWith("prop:") || String(v) === "") continue;
+    const { error } = await supabase.rpc("resolve_question", {
+      p_question: k.slice(5), p_correct: String(v) === "void" ? null : Number(v),
+    });
+    if (error) done("/admin/rounds", { message: `Prop bet: ${error.message}` });
+  }
+  const { error } = await supabase.rpc("settle_practice_round", { p_round: id });
+  done("/admin/rounds", error, "practice");
 }
 
 export async function openNow(formData: FormData) {

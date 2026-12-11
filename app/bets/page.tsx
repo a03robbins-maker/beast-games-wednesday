@@ -93,7 +93,11 @@ export default async function BetsPage() {
             <span className="small muted">{eventTitle(round.event_id) ?? ""}</span>
           </div>
           <h2 style={{ margin: 0 }}>{round.name}</h2>
-          <p className="muted" style={{ margin: 0 }}>{formatEpisodes(round.episodes)}</p>
+          {round.practice ? (
+            <p className="banner" style={{ margin: 0 }}>
+              🎓 PRACTICE ROUND: play money. Bet freely; nothing you win or lose here touches your real balance.
+            </p>
+          ) : <p className="muted" style={{ margin: 0 }}>{formatEpisodes(round.episodes)}</p>}
           {accepting && round.closes_at && (
             <>
               <span className="kicker" style={{ margin: 0 }}>Betting closes in</span>
@@ -206,8 +210,8 @@ export default async function BetsPage() {
         return (
           <details key={r.id} className="card">
             <summary className="row between" style={{ cursor: "pointer" }}>
-              <span><strong>{r.name}</strong> <span className="small muted">· {formatEpisodes(r.episodes)}</span></span>
-              {r.status === "settled" ? <strong className={net > 0 ? "up" : net < 0 ? "down" : ""}>{net > 0 ? "+" : net < 0 ? "−" : "±"}{Math.abs(net)}</strong>
+              <span><strong>{r.name}</strong> <span className="small muted">· {r.practice ? "Practice (play money)" : formatEpisodes(r.episodes)}</span></span>
+              {r.status === "settled" ? <strong className={net > 0 ? "up" : net < 0 ? "down" : ""}>{r.practice ? "would be " : ""}{net > 0 ? "+" : net < 0 ? "−" : "±"}{Math.abs(net)}</strong>
                 : <span className={`badge ${status(r).tone}`}>{status(r).label}</span>}
             </summary>
             <div className="stack" style={{ marginTop: 10 }}>

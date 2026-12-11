@@ -2,9 +2,9 @@ import { requireAdmin } from "@/lib/auth";
 import { getEvents, getRounds, getSettings, roundAccepting } from "@/lib/data";
 import { formatEpisodes } from "@/lib/economy";
 import { formatDateTime, toLocalInput } from "@/lib/format";
-import type { Round, WatchEvent } from "@/lib/types";
+import type { Question, Round, WatchEvent } from "@/lib/types";
 import { SubmitButton } from "@/components/Buttons";
-import { closeNow, deleteRound, openNow, saveRound, setPaused, voidRound } from "../economy-actions";
+import { closeNow, deleteRound, openNow, saveRound, setPaused, settlePractice, voidRound } from "../economy-actions";
 
 function RoundForm({ r, events, suggestion }: { r?: Round; events: WatchEvent[]; suggestion?: { name: string; episodes: string } }) {
   return (
@@ -12,7 +12,9 @@ function RoundForm({ r, events, suggestion }: { r?: Round; events: WatchEvent[];
       {r && <input type="hidden" name="id" value={r.id} />}
       <div className="grid">
         <label>Name<input name="name" required maxLength={80} defaultValue={r?.name ?? suggestion?.name} placeholder="Round 1" /></label>
-        <label>Episodes (e.g. 1-3 or 4, 5)<input name="episodes" required defaultValue={r ? r.episodes.join(", ") : suggestion?.episodes} /></label>
+        {!r?.practice && (
+          <label>Episodes (e.g. 1-3 or 4, 5{r ? "" : "; blank for practice"})<input name="episodes" required={!!r} defaultValue={r ? r.episodes.join(", ") : suggestion?.episodes} /></label>
+        )}
         <label>
           Watch party
           <select name="event_id" defaultValue={r?.event_id ?? ""}>
@@ -25,6 +27,11 @@ function RoundForm({ r, events, suggestion }: { r?: Round; events: WatchEvent[];
         <label className="row" style={{ gap: 8, alignItems: "center" }}>
           <input type="checkbox" name="survival_enabled" defaultChecked={r?.survival_enabled ?? true} style={{ width: "auto" }} /> Survival bets
         </label>
+        {!r && (
+          <label className="row" style={{ gap: 8, alignItems: "center" }}>
+            <input type="checkbox" name="practice" style={{ width: "auto" }} /> Practice round (play money: prop bets only, balances never change)
+          </label>
+        )}
       </div>
       <div><SubmitButton pending="Saving…">{r ? "Save round" : "Create round"}</SubmitButton></div>
     </form>
@@ -34,15 +41,20 @@ function RoundForm({ r, events, suggestion }: { r?: Round; events: WatchEvent[];
 export default async function AdminRounds() {
   const { supabase } = await requireAdmin();
   const now = Date.now();
-  const [rounds, events, settings, { data: counts }] = await Promise.all([
+  const [rounds, events, settings, { data: counts }, { data: roundQs }, { data: preds }] = await Promise.all([
     getRounds(supabase),
     getEvents(supabase),
     getSettings(supabase),
     supabase.from("survival_bets").select("round_id, outcome"),
+    supabase.from("questions").select("*").not("round_id", "is", null).returns<Question[]>(),
+    supabase.from("predictions").select("question_id, outcome"),
   ]);
+  const propsOf = (id: string) => (roundQs ?? []).filter((q) => q.round_id === id);
+  const propBets = (qid: string) => (preds ?? []).filter((p) => p.question_id === qid && p.outcome !== "void").length;
   const bets = (id: string) => (counts ?? []).filter((b) => b.round_id === id && b.outcome !== "void").length;
-  const lastEp = Math.max(0, ...rounds.filter((r) => r.status !== "void").flatMap((r) => r.episodes));
-  const suggestion = { name: `Round ${rounds.filter((r) => r.status !== "void").length + 1}`, episodes: String(lastEp + 1) };
+  const real = rounds.filter((r) => r.status !== "void" && !r.practice);
+  const lastEp = Math.max(0, ...real.flatMap((r) => r.episodes));
+  const suggestion = { name: `Round ${real.length + 1}`, episodes: String(lastEp + 1) };
 
   return (
     <div className="stack" style={{ gap: 20 }}>
@@ -57,7 +69,7 @@ export default async function AdminRounds() {
         return (
           <section key={r.id} className={`card stack ${accepting ? "card-gold" : ""}`}>
             <div className="row between">
-              <strong>{r.name} · {formatEpisodes(r.episodes)}</strong>
+              <strong>{r.name}{r.practice ? <span className="badge" style={{ marginLeft: 8 }}>PRACTICE · play money</span> : <> · {formatEpisodes(r.episodes)}</>}</strong>
               <span className={`badge ${accepting ? "good" : r.paused ? "bad" : ""}`}>
                 {accepting ? "OPEN" : r.paused ? "PAUSED" : !r.opens_at || new Date(r.opens_at).getTime() > now ? "Scheduled" : "Closed"}
               </span>
@@ -86,6 +98,37 @@ export default async function AdminRounds() {
                 <form action={deleteRound}><input type="hidden" name="id" value={r.id} /><SubmitButton className="link" confirm={`Delete ${r.name}?`}>Delete</SubmitButton></form>
               )}
             </div>
+            {r.practice && (
+              <div className="stack" style={{ gap: 8 }}>
+                {propsOf(r.id).length === 0 ? (
+                  <p className="small muted" style={{ margin: 0 }}>
+                    No questions yet. Add some under <a href="/admin/questions">Prop bets</a> and choose &ldquo;{r.name}&rdquo; as the round.
+                  </p>
+                ) : (
+                  <form action={settlePractice} className="stack" style={{ gap: 8 }}>
+                    <input type="hidden" name="id" value={r.id} />
+                    <strong className="small">Settle the practice questions</strong>
+                    {propsOf(r.id).map((q) => (
+                      <label key={q.id}>
+                        {q.prompt} <span className="small muted">· {propBets(q.id)} bet{propBets(q.id) === 1 ? "" : "s"}</span>
+                        {q.status === "open" ? (
+                          <select name={`prop:${q.id}`} defaultValue="">
+                            <option value="">— no answer (refund) —</option>
+                            {q.options.map((o, i) => <option key={i} value={i}>{o}</option>)}
+                            <option value="void">Void (refund everyone)</option>
+                          </select>
+                        ) : <span className="small muted"> — {q.status === "void" ? "voided" : `answer: ${q.options[q.correct_option ?? 0]}`}</span>}
+                      </label>
+                    ))}
+                    <div>
+                      <SubmitButton className="btn-gold" pending="Settling…" confirm={`Finish ${r.name}? Betting closes and everyone sees how they would have done. No real Beast Bucks move.`}>
+                        Finish practice round
+                      </SubmitButton>
+                    </div>
+                  </form>
+                )}
+              </div>
+            )}
             <details>
               <summary className="small muted">Edit schedule, episodes or party</summary>
               <div style={{ marginTop: 8 }}><RoundForm r={r} events={events} /></div>
@@ -105,7 +148,7 @@ export default async function AdminRounds() {
           <h2>History</h2>
           {rounds.filter((r) => r.status !== "open").map((r) => (
             <div key={r.id} className="row between small">
-              <span>{r.name} · {formatEpisodes(r.episodes)}</span>
+              <span>{r.name} · {r.practice ? "Practice" : formatEpisodes(r.episodes)}</span>
               <span className="muted">{r.status === "void" ? "Voided" : `Settled ${r.settled_at ? formatDateTime(r.settled_at) : ""}`} · {bets(r.id)} bets</span>
             </div>
           ))}

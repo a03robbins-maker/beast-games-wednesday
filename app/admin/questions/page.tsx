@@ -21,7 +21,7 @@ function QuestionForm({ q, events, rounds, defaultEvent }: { q?: Question; event
           Betting round (uses its window and limits)
           <select name="round_id" defaultValue={q ? q.round_id ?? "" : open[0]?.id ?? ""}>
             <option value="">— none: stand-alone with its own deadline —</option>
-            {open.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+            {open.map((r) => <option key={r.id} value={r.id}>{r.name}{r.practice ? " (practice)" : ""}</option>)}
           </select>
         </label>
         <label>

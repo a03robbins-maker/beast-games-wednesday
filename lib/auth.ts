@@ -10,7 +10,7 @@ export async function getCurrentUser() {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return { supabase, user: null, profile: null };
+  if (!user) return { supabase, user: null, profile: null, removed: false };
 
   const { data: profile } = await supabase
     .from("profiles")
@@ -18,7 +18,9 @@ export async function getCurrentUser() {
     .eq("id", user.id)
     .maybeSingle<Profile>();
 
-  return { supabase, user, profile };
+  // A member the Commissioner removed is treated as signed out everywhere.
+  if (profile?.removed_at) return { supabase, user: null, profile: null, removed: true };
+  return { supabase, user, profile, removed: false };
 }
 
 export async function requireUser(next = "/") {

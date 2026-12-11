@@ -6,6 +6,7 @@ export type Profile = {
   created_at: string;
   avatar_url: string | null;
   photo_approved: boolean;
+  removed_at?: string | null;
 };
 
 export type WatchEvent = {
@@ -115,6 +116,7 @@ export type Round = {
   closes_at: string | null;
   paused: boolean;
   survival_enabled: boolean;
+  practice?: boolean;
   allowance_pct: number;
   allowance_cap: number;
   wager_min: number;
