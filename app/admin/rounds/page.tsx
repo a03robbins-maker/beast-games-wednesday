@@ -30,8 +30,9 @@ function RoundForm({ r, events, suggestion }: { r?: Round; events: WatchEvent[];
           <input type="checkbox" name="survival_enabled" defaultChecked={r?.survival_enabled ?? true} style={{ width: "auto" }} /> Survival bets
         </label>
         {!r && (
-          <label className="row" style={{ gap: 8, alignItems: "center" }}>
-            <input type="checkbox" name="practice" style={{ width: "auto" }} /> Practice round (play money: prop bets only, balances never change)
+          <label className="row" style={{ gap: 8, alignItems: "flex-start", flexWrap: "nowrap" }}>
+            <input type="checkbox" name="practice" style={{ width: "auto", marginTop: 4 }} />
+            <span>🎓 Practice round: plays exactly like a real round, but with play money. Balances never change.</span>
           </label>
         )}
       </div>
@@ -43,19 +44,31 @@ function RoundForm({ r, events, suggestion }: { r?: Round; events: WatchEvent[];
 export default async function AdminRounds() {
   const { supabase } = await requireAdmin();
   const now = Date.now();
-  const [rounds, events, settings, { data: counts }, { data: roundQs }, { data: preds }] = await Promise.all([
+  const [rounds, events, settings, { data: counts }, { data: roundQs }, { data: preds }, { data: people }] = await Promise.all([
     getRounds(supabase),
     getEvents(supabase),
     getSettings(supabase),
-    supabase.from("survival_bets").select("round_id, outcome"),
+    supabase.from("survival_bets").select("round_id, outcome, contestant_id"),
     supabase.from("questions").select("*").not("round_id", "is", null).returns<Question[]>(),
     supabase.from("predictions").select("question_id, outcome"),
+    supabase.from("contestants").select("id, number, name"),
   ]);
   const openIds = rounds.filter((r) => r.status === "open").map((r) => r.id);
   const waiting = new Map(await Promise.all(openIds.map(async (id) => [id, (await nonBettors(supabase, id)).length] as const)));
   const canEmail = emailConfigured();
   const propsOf = (id: string) => (roundQs ?? []).filter((q) => q.round_id === id);
   const propBets = (qid: string) => (preds ?? []).filter((p) => p.question_id === qid && p.outcome !== "void").length;
+  type Picked = { id: string; number: number | null; name: string; n: number };
+  const pickedIn = (id: string): Picked[] => {
+    const m = new Map<string, Picked>();
+    for (const b of counts ?? []) {
+      if (b.round_id !== id || b.outcome === "void") continue;
+      const c = (people ?? []).find((x) => x.id === b.contestant_id);
+      const cur = m.get(b.contestant_id) ?? { id: b.contestant_id, number: c?.number ?? null, name: c?.name ?? "Unknown", n: 0 };
+      cur.n++; m.set(b.contestant_id, cur);
+    }
+    return [...m.values()].sort((a, b) => (a.number ?? 9999) - (b.number ?? 9999));
+  };
   const bets = (id: string) => (counts ?? []).filter((b) => b.round_id === id && b.outcome !== "void").length;
   const real = rounds.filter((r) => r.status !== "void" && !r.practice);
   const lastEp = Math.max(0, ...real.flatMap((r) => r.episodes));
@@ -118,35 +131,46 @@ export default async function AdminRounds() {
               </div>
             )}
             {r.practice && (
-              <div className="stack" style={{ gap: 8 }}>
-                {propsOf(r.id).length === 0 ? (
-                  <p className="small muted" style={{ margin: 0 }}>
-                    No questions yet. Add some under <a href="/admin/questions">Prop bets</a> and choose &ldquo;{r.name}&rdquo; as the round.
-                  </p>
-                ) : (
-                  <form action={settlePractice} className="stack" style={{ gap: 8 }}>
-                    <input type="hidden" name="id" value={r.id} />
-                    <strong className="small">Settle the practice questions</strong>
-                    {propsOf(r.id).map((q) => (
-                      <label key={q.id}>
-                        {q.prompt} <span className="small muted">· {propBets(q.id)} bet{propBets(q.id) === 1 ? "" : "s"}</span>
-                        {q.status === "open" ? (
-                          <select name={`prop:${q.id}`} defaultValue="">
-                            <option value="">— no answer (refund) —</option>
-                            {q.options.map((o, i) => <option key={i} value={i}>{o}</option>)}
-                            <option value="void">Void (refund everyone)</option>
-                          </select>
-                        ) : <span className="small muted"> — {q.status === "void" ? "voided" : `answer: ${q.options[q.correct_option ?? 0]}`}</span>}
+              <form action={settlePractice} className="stack" style={{ gap: 10 }}>
+                <input type="hidden" name="id" value={r.id} />
+                <strong className="small">Finish the practice round</strong>
+                <span className="small muted">
+                  Works like approving real results, with play money: pick who&apos;s &ldquo;out&rdquo; in the practice and answer the props.
+                  Real contestants and balances are never touched.
+                </span>
+                {pickedIn(r.id).length > 0 ? (
+                  <fieldset className="stack" style={{ gap: 6, border: 0, padding: 0, margin: 0 }}>
+                    <legend className="small"><strong>Who&apos;s out?</strong> (only contestants someone bet on)</legend>
+                    {pickedIn(r.id).map((c) => (
+                      <label key={c.id} className="row" style={{ gap: 8, flexWrap: "nowrap", alignItems: "center" }}>
+                        <input type="checkbox" name={`out:${c.id}`} style={{ width: "auto" }} />
+                        <span>{c.number !== null ? `#${c.number} ` : ""}{c.name} <span className="small muted">· {c.n} bet{c.n === 1 ? "" : "s"}</span></span>
                       </label>
                     ))}
-                    <div>
-                      <SubmitButton className="btn-gold" pending="Settling…" confirm={`Finish ${r.name}? Betting closes and everyone sees how they would have done. No real Beast Bucks move.`}>
-                        Finish practice round
-                      </SubmitButton>
-                    </div>
-                  </form>
-                )}
-              </div>
+                  </fieldset>
+                ) : <span className="small muted">No survival bets yet.</span>}
+                {propsOf(r.id).length === 0 ? (
+                  <span className="small muted">
+                    No prop questions. Add some under <a href="/admin/questions">Prop bets</a> and choose &ldquo;{r.name}&rdquo;.
+                  </span>
+                ) : propsOf(r.id).map((q) => (
+                  <label key={q.id}>
+                    {q.prompt} <span className="small muted">· {propBets(q.id)} bet{propBets(q.id) === 1 ? "" : "s"}</span>
+                    {q.status === "open" ? (
+                      <select name={`prop:${q.id}`} defaultValue="">
+                        <option value="">— no answer (refund) —</option>
+                        {q.options.map((o, i) => <option key={i} value={i}>{o}</option>)}
+                        <option value="void">Void (refund everyone)</option>
+                      </select>
+                    ) : <span className="small muted"> — {q.status === "void" ? "voided" : `answer: ${q.options[q.correct_option ?? 0]}`}</span>}
+                  </label>
+                ))}
+                <div>
+                  <SubmitButton className="btn-gold" pending="Settling…" confirm={`Finish ${r.name}? Betting closes and everyone sees how they would have done. No real Beast Bucks move.`}>
+                    Finish practice round
+                  </SubmitButton>
+                </div>
+              </form>
             )}
             <details>
               <summary className="small muted">Edit schedule, episodes or party</summary>

@@ -81,8 +81,9 @@ export async function sendReminder(formData: FormData) {
   done("/admin/rounds", null, "reminded");
 }
 
-/** Settle a practice round: answer its props (play money, nothing reaches
- *  the ledger), refund any left unanswered, and mark it finished. */
+/** Finish a practice round like approving real results, with play money:
+ *  answer its props, settle survival bets against the pretend eliminations
+ *  ("out:<contestant id>"), refund unanswered props. Nothing reaches the ledger. */
 export async function settlePractice(formData: FormData) {
   const { supabase } = await requireAdmin();
   const id = String(formData.get("id"));
@@ -100,7 +101,8 @@ export async function settlePractice(formData: FormData) {
     });
     if (error) done("/admin/rounds", { message: `Prop bet: ${error.message}` });
   }
-  const { error } = await supabase.rpc("settle_practice_round", { p_round: id });
+  const out = [...formData.keys()].filter((k) => k.startsWith("out:")).map((k) => k.slice(4));
+  const { error } = await supabase.rpc("finish_practice_round", { p_round: id, p_out: out });
   done("/admin/rounds", error, "practice");
 }
 

@@ -88,6 +88,7 @@ supabase/migrations/002_season.sql   expansion: economy, bets, champion, photos
 supabase/migrations/003_economy.sql  Beast Bucks economy: jackpot, rounds, credit, journal
 supabase/migrations/004_practice_members.sql  Practice rounds, removing/deleting members
 supabase/migrations/005_spoilers_reminders.sql  Spoiler shield, betting reminders
+supabase/migrations/006_practice_like_real.sql  Practice rounds with survival bets + pretend eliminations
 supabase/tests/            database tests (local Postgres 16): run.sh .
 ```
 
@@ -162,9 +163,10 @@ become locked Mega Jackpot tickets. Then, in the Control Room:
 Paste all of `supabase/migrations/004_practice_members.sql` into the SQL Editor
 and click **Run** (after 003). Additive and safe to re-run.
 
-- **Practice rounds**: when creating a round, tick *Practice round*. Add prop
-  bets to it under Prop bets, then settle it on the Betting rounds page with
-  **Finish practice round**. Play money: balances never change.
+- **Practice rounds**: when creating a round, tick *Practice round*. It plays
+  exactly like a real round (survival bets, props, limits). Finish it on the
+  Betting rounds page: tick who's "out" in the practice and answer the props.
+  Play money: balances and real contestants never change. Needs migration 006.
 - **Members → Remove** hides a member and blocks betting and sign-in
   (reversible). Removed members can then be **Deleted forever**.
 - **Sign-in codes**: in Supabase → Authentication → Emails → *Magic Link*,

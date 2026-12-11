@@ -27,8 +27,10 @@ for i in 1 2; do
   [ -n "$(echo "$out" | grep -i error)" ] && { echo "004 run $i failed: $out"; exit 1; }
   out=$($P -v ON_ERROR_STOP=1 -f $R/supabase/migrations/005_spoilers_reminders.sql 2>&1 | grep -v NOTICE)
   [ -n "$(echo "$out" | grep -i error)" ] && { echo "005 run $i failed: $out"; exit 1; }
+  out=$($P -v ON_ERROR_STOP=1 -f $R/supabase/migrations/006_practice_like_real.sql 2>&1 | grep -v NOTICE)
+  [ -n "$(echo "$out" | grep -i error)" ] && { echo "006 run $i failed: $out"; exit 1; }
 done
-echo "PASS  migrations 002 + 003 + 004 + 005 ran (each twice)"
+echo "PASS  migrations 002 + 003 + 004 + 005 + 006 ran (each twice)"
 pass=0; fail=0
 t(){ out=$($P -v ON_ERROR_STOP=1 -c "set role authenticated; set request.jwt.claim.sub='$2'; $3" 2>&1); rc=$?
   last=$(echo "$out" | tail -1)
@@ -192,13 +194,12 @@ echo "--- 004: practice rounds are play money"
 R7=a0000000-0000-0000-0000-000000000007; Q7=b0000000-0000-0000-0000-000000000007
 R8=a0000000-0000-0000-0000-000000000008; Q8=b0000000-0000-0000-0000-000000000008
 sq(){ $P -c "$1"; }
-t "admin creates a practice round" $A "insert into betting_rounds(id,name,episodes,practice,opens_at) values ('$R7','Practice','{0}',true,now()-interval '1 hour') returning survival_enabled" "=f"
+t "admin creates a practice round" $A "insert into betting_rounds(id,name,episodes,practice,opens_at) values ('$R7','Practice','{0}',true,now()-interval '1 hour') returning survival_enabled" "=t"
 su "insert into questions(id,prompt,options,locks_at,round_id) values ('$Q7','Pizza before 7?','{Yes,No}','2099-01-01','$R7')"
 BB=$(sq "select balance_of('$B')"); CB=$(sq "select balance_of('$C')")
 t "B bets 500 on Yes" $B "select place_prediction('$Q7',0,500) is not null" "=t"
 t "C bets 500 on No" $C "select place_prediction('$Q7',1,500) is not null" "=t"
 t "practice bet doesn't tie up real money" $B "select pending from my_wallet()" "=0"
-t "survival markets can't be switched on" $A "update betting_rounds set survival_enabled=true where id='$R7' returning survival_enabled" "=f"
 t "practice flag can't be changed" $A "update betting_rounds set practice=false where id='$R7'" fail
 t "no bailouts for a practice round" $A "select count(*) from ledger where ref='round:$R7'" "=0"
 t "admin closes practice round" $A "update betting_rounds set closes_at=now() where id='$R7'" ok
@@ -255,4 +256,29 @@ t "C can't mark for B" $C "insert into spoiler_reveals(user_id,round_id) values 
 t "B can't delete a reveal" $B "delete from spoiler_reveals where user_id='$B'" fail
 t "admin records a reminder" $A "update betting_rounds set reminded_at=now() where id='$R6'" ok
 t "member can't record a reminder" $B "update betting_rounds set reminded_at=now() where id='$R6' returning 1" "="
+echo "--- 006: practice rounds work like real rounds"
+R9=a0000000-0000-0000-0000-000000000009; Q9=b0000000-0000-0000-0000-000000000009
+su "insert into contestants(id,number,name) values ('c0000000-0000-0000-0000-000000000011',11,'Kai'),('c0000000-0000-0000-0000-000000000012',12,'Lu'),('c0000000-0000-0000-0000-000000000013',13,'Mo')"
+K=c0000000-0000-0000-0000-000000000011; L=c0000000-0000-0000-0000-000000000012; M=c0000000-0000-0000-0000-000000000013
+t "admin creates practice round with survival" $A "insert into betting_rounds(id,name,episodes,practice,opens_at) values ('$R9','Practice 3','{0}',true,now()-interval '1 hour') returning survival_enabled" "=t"
+su "insert into questions(id,prompt,options,locks_at,round_id) values ('$Q9','Snacks run out?','{Yes,No}','2099-01-01','$R9')"
+BB=$(sq "select balance_of('$B')"); CB=$(sq "select balance_of('$C')")
+t "B survival bet on Kai" $B "select place_survival_bet('$R9','$K',200)" ok
+t "B survival bet on Lu" $B "select place_survival_bet('$R9','$L',100)" ok
+t "C survival bet on Mo" $C "select place_survival_bet('$R9','$M',300)" ok
+t "C prop bet" $C "select place_prediction('$Q9',0,100) is not null" "=t"
+t "practice survival bets don't tie up money" $B "select pending from my_wallet()" "=0"
+t "admin closes, answers prop" $A "update betting_rounds set closes_at=now() where id='$R9'; select (resolve_question('$Q9',0)->>'won')::int" "=1"
+t "member can't finish practice" $B "select finish_practice_round('$R9','{$L}')" fail
+t "admin finishes: Lu is out" $A "select finish_practice_round('$R9','{$L}')->>'survival_settled'" "=3"
+t "Kai bet won" $B "select outcome from survival_bets where round_id='$R9' and contestant_id='$K'" "=won"
+t "Lu bet lost" $B "select outcome from survival_bets where round_id='$R9' and contestant_id='$L'" "=lost"
+t "Lu still active for real" $B "select status from contestants where id='$L'" "=active"
+t "no ledger rows from practice survival" $A "select count(*) from ledger l join survival_bets b on b.id::text=l.ref where b.round_id='$R9'" "=0"
+t "B balance unchanged" $B "select balance from my_wallet()" "=$BB"
+t "C balance unchanged" $C "select balance from my_wallet()" "=$CB"
+t "practice out list stored" $B "select practice_out = '{$L}' from betting_rounds where id='$R9'" "=t"
+t "standings: C +400 first" $B "select name || ' ' || net from practice_standings('$R9') limit 1" "=Cat 400"
+t "standings: B +100" $B "select net from practice_standings('$R9') where name='Bob'" "=100"
+t "no standings for real rounds" $B "select count(*) from practice_standings('$R1')" "=0"
 echo "=== $pass passed, $fail failed"

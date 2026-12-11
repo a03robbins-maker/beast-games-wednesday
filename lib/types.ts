@@ -118,6 +118,7 @@ export type Round = {
   survival_enabled: boolean;
   practice?: boolean;
   reminded_at?: string | null;
+  practice_out?: string[] | null;
   allowance_pct: number;
   allowance_cap: number;
   wager_min: number;

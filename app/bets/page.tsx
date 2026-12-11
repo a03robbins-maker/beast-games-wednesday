@@ -59,6 +59,13 @@ export default async function BetsPage() {
   const eventTitle = (id: string | null) => events.find((e) => e.id === id)?.title;
   const promptById = new Map(questions.map((q) => [q.id, q.prompt]));
   const past = rounds.filter((r) => r.status !== "open" || (r.id !== round?.id && survival.some((b) => b.round_id === r.id && b.user_id === user.id)));
+  // How everyone would have done in finished practice rounds.
+  const practiceBoards = new Map(await Promise.all(
+    past.slice(0, 8).filter((r) => r.practice && r.status === "settled").map(async (r) => {
+      const { data } = await supabase.rpc("practice_standings", { p_round: r.id });
+      return [r.id, (data ?? []) as { user_id: string; name: string; net: number; bets: number }[]] as const;
+    }),
+  ));
 
   const status = (r: Round) => {
     if (r.status === "settled") return { label: "Settled", tone: "gold" };
@@ -125,7 +132,9 @@ export default async function BetsPage() {
         <section className="card stack" id="survival">
           <h2 style={{ margin: 0 }}>Survival bets <span className="muted small">({myRoundBets.length}/3)</span></h2>
           <p className="small muted" style={{ margin: 0 }}>
-            Does your contestant make it through {formatEpisodes(round.episodes).toLowerCase()}? If they&apos;re still standing after the last one, you win.
+            {round.practice
+              ? <>Does your contestant survive the practice round? The Commissioner decides who&apos;s &ldquo;out&rdquo; when it ends. Still standing = you win.</>
+              : <>Does your contestant make it through {formatEpisodes(round.episodes).toLowerCase()}? If they&apos;re still standing after the last one, you win.</>}
           </p>
           {myRoundBets.length > 0 && (
             <div className="mybets">
@@ -235,6 +244,20 @@ export default async function BetsPage() {
                   </div>
                 ) : null;
               })}
+              {r.practice && r.status === "settled" && (
+                <div className="stack" style={{ gap: 4 }}>
+                  <span className="small muted">
+                    Out in the practice: {(r.practice_out ?? []).length ? (r.practice_out ?? []).map(cName).join(", ") : "nobody"}
+                  </span>
+                  {(practiceBoards.get(r.id) ?? []).length > 0 && <strong className="small">Practice standings (play money)</strong>}
+                  {(practiceBoards.get(r.id) ?? []).map((s, i) => (
+                    <div key={s.user_id} className="row between small">
+                      <span>{i + 1}. {s.name}{s.user_id === user.id ? " (you)" : ""}</span>
+                      <span className={s.net > 0 ? "up" : s.net < 0 ? "down" : "muted"}>{s.net > 0 ? "+" : s.net < 0 ? "−" : "±"}{Math.abs(s.net)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
               {r.status !== "open" && (() => {
                 const crowd = survival.filter((b) => b.round_id === r.id);
                 const counts = new Map<string, number>();
