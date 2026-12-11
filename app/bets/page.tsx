@@ -56,6 +56,10 @@ export default async function BetsPage() {
   const room = mr ? Math.max(0, Math.min(mr.allowance - mr.spent, mr.available)) : 0;
   const myRoundBets = round ? survival.filter((b) => b.round_id === round.id && b.user_id === user.id && b.outcome !== "void") : [];
   const roundProps = round ? questions.filter((q) => q.round_id === round.id && q.status === "open") : [];
+  // Everything you have riding on this round, and what it pays if it all hits.
+  const myRoundProps = round ? questions.filter((q) => q.round_id === round.id && q.status === "open" && mine.get(q.id)) : [];
+  const potentialWin = myRoundBets.filter((b) => !b.outcome).reduce((n, b) => n + b.wager, 0)
+    + myRoundProps.reduce((n, q) => n + (mine.get(q.id)?.wager ?? 0), 0);
   const legacyOpen = questions.filter((q) => !q.round_id && q.status === "open" && new Date(q.locks_at).getTime() > now);
   const legacySteps = wagerSteps(settings.wager_min ?? 50, settings.wager_max ?? 500, settings.wager_step ?? 50, wallet.available);
   const eventTitle = (id: string | null) => events.find((e) => e.id === id)?.title;
@@ -126,7 +130,19 @@ export default async function BetsPage() {
               <div className="card stat card-gold"><div className="label">Available to wager</div><div className="value up">{room.toLocaleString("en-US")} BB</div></div>
             </div>
           )}
-          <div className="center small muted">Bets {round.wager_min}–{round.wager_max} BB in steps of {round.wager_step} <BBHelp /></div>
+          {potentialWin > 0 && (
+            <div className="payout payout-round" aria-live="polite">
+              <div className="payout-win">
+                <span className="small">🤑 If all your bets this round hit</span>
+                <strong className="up">+{potentialWin.toLocaleString("en-US")} BB</strong>
+                <span className="small muted">
+                  {round.practice ? "Would be" : "Balance"} {(wallet.balance + potentialWin).toLocaleString("en-US")} BB{round.practice ? " (play money)" : ""}
+                </span>
+              </div>
+              <div className="payout-lose small muted">{myRoundBets.length + myRoundProps.length} bet{myRoundBets.length + myRoundProps.length === 1 ? "" : "s"} riding</div>
+            </div>
+          )}
+          <div className="center small muted">Bets {round.wager_min}–{round.wager_max} BB in steps of {round.wager_step} · even money: win what you bet <BBHelp /></div>
         </section>
       )}
 
@@ -157,7 +173,8 @@ export default async function BetsPage() {
           {accepting && myRoundBets.length < 3 && room >= round.wager_min && (
             <SurvivalForm roundId={round.id}
               contestants={contestants.filter((c) => !isOut(c) && c.status !== "winner" && !myRoundBets.some((b) => b.contestant_id === c.id))}
-              steps={wagerSteps(round.wager_min, round.wager_max, round.wager_step, round.wager_max)} room={room} />
+              steps={wagerSteps(round.wager_min, round.wager_max, round.wager_step, round.wager_max)} room={room}
+              balance={wallet.balance} practice={!!round.practice} />
           )}
           {accepting && myRoundBets.length < 3 && room < round.wager_min && (
             <p className="muted small" style={{ margin: 0 }}>You&apos;ve used your betting allowance for this round. Fiscal restraint, finally.</p>
@@ -176,7 +193,8 @@ export default async function BetsPage() {
             {accepting ? (
               <>
                 <BetForm questionId={q.id} options={q.options} current={cur ? { option: cur.option_index, wager: cur.wager } : null}
-                  available={room + (cur?.wager ?? 0)} steps={wagerSteps(round!.wager_min, round!.wager_max, round!.wager_step, round!.wager_max)} />
+                  available={room + (cur?.wager ?? 0)} steps={wagerSteps(round!.wager_min, round!.wager_max, round!.wager_step, round!.wager_max)}
+                  balance={wallet.balance} practice={!!round!.practice} />
                 {cur && (
                   <form action={withdrawBet}>
                     <input type="hidden" name="question_id" value={q.id} />
@@ -201,7 +219,8 @@ export default async function BetsPage() {
             </div>
             <h3>{q.prompt}</h3>
             <BetForm questionId={q.id} options={q.options} current={cur ? { option: cur.option_index, wager: cur.wager } : null}
-              available={wallet.available + (cur?.wager ?? 0)} steps={legacySteps.length ? legacySteps : [settings.wager_min ?? 50]} />
+              available={wallet.available + (cur?.wager ?? 0)} steps={legacySteps.length ? legacySteps : [settings.wager_min ?? 50]}
+              balance={wallet.balance} />
             {cur && (
               <form action={withdrawBet}>
                 <input type="hidden" name="question_id" value={q.id} />

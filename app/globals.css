@@ -484,3 +484,12 @@ textarea.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; fon
   background: var(--gold); color: #111; font-weight: 900; font-size: 1.1rem; }
 .picked-name { display: grid; gap: 2px; flex: 1; min-width: 0; font-size: 1.15rem; }
 .picked .secondary { flex: none; }
+
+/* Live payouts */
+.wager { display: grid; place-items: center; gap: 0; line-height: 1.1; }
+.wager-win { display: block; font-size: .68rem; font-weight: 700; color: var(--accent); opacity: .85; letter-spacing: 0; }
+.wager:disabled .wager-win { color: inherit; }
+.payout { display: grid; gap: 6px; padding: 12px 14px; border-radius: 14px; background: rgba(62,224,127,.08); border: 1px solid rgba(62,224,127,.35); }
+.payout-win { display: grid; gap: 2px; }
+.payout-win strong { font-size: 1.9rem; font-family: var(--display, inherit); line-height: 1.05; }
+.payout-round { text-align: center; }

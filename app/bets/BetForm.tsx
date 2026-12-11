@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { SubmitButton } from "@/components/Buttons";
 import { placeBet } from "./actions";
+import { Payout, WagerLabel } from "./Payout";
 
 export function BetForm({
   questionId,
@@ -10,6 +11,8 @@ export function BetForm({
   current,
   available,
   steps,
+  balance,
+  practice,
 }: {
   questionId: string;
   options: string[];
@@ -18,6 +21,8 @@ export function BetForm({
   available: number;
   /** Allowed wagers for this market. */
   steps: number[];
+  balance?: number;
+  practice?: boolean;
 }) {
   const [option, setOption] = useState<number | null>(current?.option ?? null);
   const [wager, setWager] = useState<number | null>(current?.wager ?? null);
@@ -39,15 +44,12 @@ export function BetForm({
         {steps.map((w) => (
           <button key={w} type="button" className="wager" aria-pressed={wager === w} disabled={w > available}
             onClick={() => setWager(w)} title={w > available ? "Not enough Beast Bucks" : undefined}>
-            {w}
+            <WagerLabel w={w} />
           </button>
         ))}
       </div>
       {option !== null && wager !== null && (
-        <div className="potential" aria-live="polite">
-          <span className="up">Win: +{wager} BB</span>
-          <span className="down">Lose: −{wager} BB</span>
-        </div>
+        <Payout wager={wager} balance={balance} practice={practice} winLabel={`If “${options[option]}” is right`} loseLabel="If wrong" />
       )}
       <SubmitButton disabled={option === null || wager === null || !!unchanged} pending="Consulting the markets…" className="full">
         {current ? (unchanged ? "✓ Bet placed" : "Update my bet") : "Confirm bet"}

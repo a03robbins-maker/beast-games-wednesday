@@ -5,12 +5,15 @@ import { SubmitButton } from "@/components/Buttons";
 import { contestantLabel } from "@/components/ContestantFace";
 import type { Contestant } from "@/lib/types";
 import { placeSurvival } from "./actions";
+import { Payout, WagerLabel } from "./Payout";
 
-export function SurvivalForm({ roundId, contestants, steps, room }: {
+export function SurvivalForm({ roundId, contestants, steps, room, balance, practice }: {
   roundId: string;
   contestants: Contestant[];
   steps: number[];
   room: number;
+  balance?: number;
+  practice?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [pick, setPick] = useState<string | null>(null);
@@ -52,15 +55,12 @@ export function SurvivalForm({ roundId, contestants, steps, room }: {
       <div className="wagers" role="group" aria-label="Your wager">
         {steps.map((w) => (
           <button key={w} type="button" className="wager" aria-pressed={wager === w} disabled={w > room} onClick={() => setWager(w)}>
-            {w}
+            <WagerLabel w={w} />
           </button>
         ))}
       </div>
       {chosen && wager && (
-        <div className="potential" aria-live="polite">
-          <span className="up">Survives: +{wager} BB</span>
-          <span className="down">Eliminated: −{wager} BB</span>
-        </div>
+        <Payout wager={wager} balance={balance} practice={practice} winLabel={`If ${chosen.name} survives`} loseLabel="If eliminated" />
       )}
       <SubmitButton disabled={!pick || !wager} pending="Consulting the markets…" className="full btn-gold">
         {chosen && wager ? `Bet ${wager} BB that ${chosen.name} survives` : "Pick a contestant and a wager"}
