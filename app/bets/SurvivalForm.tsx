@@ -16,7 +16,7 @@ export function SurvivalForm({ roundId, contestants, steps, room }: {
   const [pick, setPick] = useState<string | null>(null);
   const [wager, setWager] = useState<number | null>(null);
   const q = query.trim().toLowerCase().replace(/^#/, "");
-  const shown = q ? contestants.filter((c) => c.name.toLowerCase().includes(q) || String(c.number ?? "").startsWith(q)) : contestants;
+  const shown = q ? contestants.filter((c) => c.name.toLowerCase().includes(q) || String(c.number ?? "").startsWith(q) || (c.country ?? "").toLowerCase().includes(q)) : contestants;
   const chosen = contestants.find((c) => c.id === pick);
 
   return (
@@ -24,16 +24,31 @@ export function SurvivalForm({ roundId, contestants, steps, room }: {
       <input type="hidden" name="round_id" value={roundId} />
       <input type="hidden" name="contestant_id" value={pick ?? ""} />
       <input type="hidden" name="wager" value={wager ?? ""} />
-      {contestants.length > 12 && (
-        <input type="search" placeholder="Search contestants…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search contestants" />
+      {chosen ? (
+        // Once picked, the grid folds away so the choice stays in view.
+        <div className="picked" aria-live="polite">
+          <span className="picked-check" aria-hidden="true">✓</span>
+          <span className="picked-name">
+            <span className="small muted">Your pick</span>
+            <strong>{contestantLabel(chosen)}</strong>
+          </span>
+          <button type="button" className="secondary" onClick={() => { setPick(null); setQuery(""); }}>Change</button>
+        </div>
+      ) : (
+        <>
+          {contestants.length > 12 && (
+            <input type="search" placeholder="Search contestants…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search contestants" />
+          )}
+          <div className="pickgrid" role="group" aria-label="Who survives?">
+            {shown.map((c) => (
+              <button key={c.id} type="button" aria-pressed={false} onClick={() => setPick(c.id)}>
+                {contestantLabel(c)}
+              </button>
+            ))}
+            {shown.length === 0 && <p className="muted small" style={{ margin: 0 }}>No contestant matches &ldquo;{query}&rdquo;.</p>}
+          </div>
+        </>
       )}
-      <div className="pickgrid" role="group" aria-label="Who survives?">
-        {shown.map((c) => (
-          <button key={c.id} type="button" aria-pressed={pick === c.id} onClick={() => setPick(c.id)}>
-            {contestantLabel(c)}
-          </button>
-        ))}
-      </div>
       <div className="wagers" role="group" aria-label="Your wager">
         {steps.map((w) => (
           <button key={w} type="button" className="wager" aria-pressed={wager === w} disabled={w > room} onClick={() => setWager(w)}>

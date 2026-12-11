@@ -476,3 +476,11 @@ details.card > summary { cursor: pointer; }
 .admin-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .admin-table th, .admin-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 textarea.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .85rem; }
+
+/* Survival picker: the chosen contestant, shown instead of the grid */
+.picked { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 2px solid var(--gold);
+  border-radius: 16px; background: rgba(255,212,71,.12); }
+.picked-check { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 50%;
+  background: var(--gold); color: #111; font-weight: 900; font-size: 1.1rem; }
+.picked-name { display: grid; gap: 2px; flex: 1; min-width: 0; font-size: 1.15rem; }
+.picked .secondary { flex: none; }
