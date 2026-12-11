@@ -4,7 +4,9 @@ import { formatEpisodes } from "@/lib/economy";
 import { formatDateTime, toLocalInput } from "@/lib/format";
 import type { Question, Round, WatchEvent } from "@/lib/types";
 import { SubmitButton } from "@/components/Buttons";
-import { closeNow, deleteRound, openNow, saveRound, setPaused, settlePractice, voidRound } from "../economy-actions";
+import { closeNow, deleteRound, openNow, saveRound, sendReminder, setPaused, settlePractice, voidRound } from "../economy-actions";
+import { emailConfigured } from "@/lib/email";
+import { nonBettors } from "@/lib/reminders";
 
 function RoundForm({ r, events, suggestion }: { r?: Round; events: WatchEvent[]; suggestion?: { name: string; episodes: string } }) {
   return (
@@ -49,6 +51,9 @@ export default async function AdminRounds() {
     supabase.from("questions").select("*").not("round_id", "is", null).returns<Question[]>(),
     supabase.from("predictions").select("question_id, outcome"),
   ]);
+  const openIds = rounds.filter((r) => r.status === "open").map((r) => r.id);
+  const waiting = new Map(await Promise.all(openIds.map(async (id) => [id, (await nonBettors(supabase, id)).length] as const)));
+  const canEmail = emailConfigured();
   const propsOf = (id: string) => (roundQs ?? []).filter((q) => q.round_id === id);
   const propBets = (qid: string) => (preds ?? []).filter((p) => p.question_id === qid && p.outcome !== "void").length;
   const bets = (id: string) => (counts ?? []).filter((b) => b.round_id === id && b.outcome !== "void").length;
@@ -98,6 +103,20 @@ export default async function AdminRounds() {
                 <form action={deleteRound}><input type="hidden" name="id" value={r.id} /><SubmitButton className="link" confirm={`Delete ${r.name}?`}>Delete</SubmitButton></form>
               )}
             </div>
+            {accepting && (
+              <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                <form action={sendReminder}>
+                  <input type="hidden" name="id" value={r.id} />
+                  <SubmitButton className="secondary" pending="Sending…" disabled={!canEmail || !waiting.get(r.id)}
+                    confirm={`Email ${waiting.get(r.id)} member(s) who haven't bet yet?`}>
+                    📧 Remind {waiting.get(r.id) ?? 0} who haven&apos;t bet
+                  </SubmitButton>
+                </form>
+                <span className="small muted">
+                  {!canEmail ? "Email isn't set up yet (see README)." : r.reminded_at ? `Last sent ${formatDateTime(r.reminded_at)}` : ""}
+                </span>
+              </div>
+            )}
             {r.practice && (
               <div className="stack" style={{ gap: 8 }}>
                 {propsOf(r.id).length === 0 ? (

@@ -4,7 +4,9 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { parseContestantList, parseEpisodes, parseResults } from "@/lib/economy";
-import { fromLocalInput } from "@/lib/format";
+import { formatDateTime, fromLocalInput } from "@/lib/format";
+import { emailConfigured, escapeHtml, sendEmail } from "@/lib/email";
+import { nonBettors } from "@/lib/reminders";
 import { draftEdition } from "@/lib/journal";
 import type { Contestant, Round } from "@/lib/types";
 
@@ -47,6 +49,36 @@ export async function saveRound(formData: FormData) {
     ? await supabase.from("betting_rounds").update(row).eq("id", id)
     : await supabase.from("betting_rounds").insert({ ...row, practice });
   done("/admin/rounds", error, "round");
+}
+
+/** Email everyone who hasn't bet in this round yet. */
+export async function sendReminder(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const id = String(formData.get("id"));
+  if (!emailConfigured()) done("/admin/rounds", { message: "Email isn't set up yet: add RESEND_API_KEY and EMAIL_FROM in Vercel." });
+  const { data: r } = await supabase.from("betting_rounds").select("*").eq("id", id).single<Round>();
+  if (!r || r.status !== "open") done("/admin/rounds", { message: "That round isn't open." });
+  const site = (process.env.NEXT_PUBLIC_SITE_URL || "https://beastgames.robbinz.space").replace(/\/$/, "");
+  const closes = r.closes_at ? `Betting closes ${formatDateTime(r.closes_at)}.` : "Betting closes when the episodes start.";
+  const people = await nonBettors(supabase, id);
+  let sent = 0;
+  for (const p of people) {
+    const name = escapeHtml(p.display_name || "investor");
+    try {
+      await sendEmail(p.email, `${r.practice ? "Practice round" : r.name}: you haven't placed a bet`, `
+        <h2>The markets are waiting, ${name}.</h2>
+        <p>You haven't placed a bet in <strong>${escapeHtml(r.name)}</strong> yet. ${escapeHtml(closes)}</p>
+        <p><a href="${site}/bets">Place your bets</a></p>
+        <p style="color:#888">Beast Bucks are not real money. Your indecision, however, is very real.</p>`);
+      sent++;
+    } catch (e) {
+      if (sent === 0) done("/admin/rounds", { message: (e as Error).message });
+      break;
+    }
+    await new Promise((res) => setTimeout(res, 600)); // stay under Resend's rate limit
+  }
+  await supabase.from("betting_rounds").update({ reminded_at: new Date().toISOString() }).eq("id", id);
+  done("/admin/rounds", null, "reminded");
 }
 
 /** Settle a practice round: answer its props (play money, nothing reaches

@@ -87,6 +87,7 @@ supabase/schema.sql        original tables (run first)
 supabase/migrations/002_season.sql   expansion: economy, bets, champion, photos
 supabase/migrations/003_economy.sql  Beast Bucks economy: jackpot, rounds, credit, journal
 supabase/migrations/004_practice_members.sql  Practice rounds, removing/deleting members
+supabase/migrations/005_spoilers_reminders.sql  Spoiler shield, betting reminders
 supabase/tests/            database tests (local Postgres 16): run.sh .
 ```
 
@@ -170,6 +171,21 @@ and click **Run** (after 003). Additive and safe to re-run.
   add `{{ .Token }}` to the template so the email carries a 6-digit code as
   well as the link. Members type the code on the site, which keeps them
   signed in in the browser they actually use.
+
+### 1c-3. Spoiler shield and betting reminders
+
+Paste all of `supabase/migrations/005_spoilers_reminders.sql` into the SQL
+Editor and click **Run** (after 004).
+
+- **Spoiler shield**: after results are approved, members who weren't marked
+  attended (or RSVP'd going) for that round's party see a cover instead of
+  results until they tap "I've watched". Rules, watch parties and the Control
+  Room stay reachable. Admins never see it.
+- **Reminder emails**: the Betting rounds page has a "Remind N who haven't
+  bet" button. It sends through Resend's API, so add two Vercel environment
+  variables: `RESEND_API_KEY` (a Resend API key with sending access) and
+  `EMAIL_FROM` (e.g. `Beast Games <noreply@your-domain>`, on a domain verified
+  in Resend: the same sender Supabase's SMTP uses). Then redeploy.
 
 ### 1d. (Optional) AI-written Beast Street Journal
 

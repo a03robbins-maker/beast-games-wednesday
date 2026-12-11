@@ -122,6 +122,8 @@ export const MESSAGES = {
   removed: "Member removed. Security has escorted them from the building.",
   restored: "Member restored. All is forgiven, financially speaking.",
   deleted: "Account deleted forever. The records have been shredded.",
+  watched: "Spoiler shield lowered. Brace yourself.",
+  reminded: "Reminders sent. Procrastinators have been notified.",
   journal: "The Beast Street Journal has gone to print.",
   imported: "Imported. The contestants have been processed.",
   voided: "Voided. Every stake has been refunded.",

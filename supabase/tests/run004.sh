@@ -25,8 +25,10 @@ done
 for i in 1 2; do
   out=$($P -v ON_ERROR_STOP=1 -f $R/supabase/migrations/004_practice_members.sql 2>&1 | grep -v NOTICE)
   [ -n "$(echo "$out" | grep -i error)" ] && { echo "004 run $i failed: $out"; exit 1; }
+  out=$($P -v ON_ERROR_STOP=1 -f $R/supabase/migrations/005_spoilers_reminders.sql 2>&1 | grep -v NOTICE)
+  [ -n "$(echo "$out" | grep -i error)" ] && { echo "005 run $i failed: $out"; exit 1; }
 done
-echo "PASS  migrations 002 + 003 + 004 ran (003 and 004 twice)"
+echo "PASS  migrations 002 + 003 + 004 + 005 ran (each twice)"
 pass=0; fail=0
 t(){ out=$($P -v ON_ERROR_STOP=1 -c "set role authenticated; set request.jwt.claim.sub='$2'; $3" 2>&1); rc=$?
   last=$(echo "$out" | tail -1)
@@ -245,4 +247,12 @@ t "admin can't delete self" $A "select delete_member_forever('$A')" fail
 t "admin deletes Eve forever" $A "select delete_member_forever('$F')" ok
 t "Eve's login is gone" "" "reset role; select count(*) from auth.users where id='$F'" "=0"
 t "Eve's profile and ledger are gone" $A "select (select count(*) from profiles where id='$F') + (select count(*) from ledger where user_id='$F')" "=0"
+echo "--- 005: spoiler reveals + reminders"
+t "B marks Round 1 watched" $B "insert into spoiler_reveals(round_id) values ('$R1')" ok
+t "B sees own reveal" $B "select count(*) from spoiler_reveals where user_id='$B'" "=1"
+t "C can't see B's reveal" $C "select count(*) from spoiler_reveals where user_id='$B'" "=0"
+t "C can't mark for B" $C "insert into spoiler_reveals(user_id,round_id) values ('$B','$R6')" fail
+t "B can't delete a reveal" $B "delete from spoiler_reveals where user_id='$B'" fail
+t "admin records a reminder" $A "update betting_rounds set reminded_at=now() where id='$R6'" ok
+t "member can't record a reminder" $B "update betting_rounds set reminded_at=now() where id='$R6' returning 1" "="
 echo "=== $pass passed, $fail failed"

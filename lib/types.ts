@@ -117,6 +117,7 @@ export type Round = {
   paused: boolean;
   survival_enabled: boolean;
   practice?: boolean;
+  reminded_at?: string | null;
   allowance_pct: number;
   allowance_cap: number;
   wager_min: number;

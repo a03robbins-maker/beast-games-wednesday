@@ -2,7 +2,10 @@ import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import "@fontsource/anton/latin-400.css";
+import { headers } from "next/headers";
 import { getCurrentUser } from "@/lib/auth";
+import { getSpoilerShield } from "@/lib/data";
+import { SpoilerShield } from "./_spoiler/SpoilerShield";
 import { Avatar } from "@/components/Avatar";
 import { BottomNav } from "@/components/BottomNav";
 import { SoundToggle } from "@/components/SoundToggle";
@@ -17,7 +20,11 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: "#07070b", width: "device-width", initialScale: 1 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const { user, profile } = await getCurrentUser();
+  const { supabase, user, profile } = await getCurrentUser();
+  // Pages that never show results stay reachable behind the spoiler shield.
+  const path = (await headers()).get("x-pathname") ?? "/";
+  const safe = /^\/(rules|events?|login|auth|admin|api)(\/|$)/.test(path);
+  const shield = user && !safe ? await getSpoilerShield(supabase, user, profile) : null;
   const name = profile?.display_name || user?.email?.split("@")[0] || "";
 
   return (
@@ -54,7 +61,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <Suspense>
           <Toast />
         </Suspense>
-        {children}
+        {shield ? <SpoilerShield round={shield.round} next={path} /> : children}
         {user && <BottomNav />}
       </body>
     </html>

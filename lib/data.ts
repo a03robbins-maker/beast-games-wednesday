@@ -111,3 +111,30 @@ export async function getLatestJournal(supabase: SupabaseClient) {
     .order("published_at", { ascending: false }).limit(1).maybeSingle<Journal>();
   return data;
 }
+
+export type SpoilerShield = { round: Round };
+
+/** The spoiler shield is up when the latest settled (non-practice) round has
+ *  results the member may not have watched: they weren't at (or RSVP'd going
+ *  to) that round's party, joined before it settled, and haven't tapped
+ *  "I've watched". Admins are never shielded. */
+export async function getSpoilerShield(
+  supabase: SupabaseClient,
+  user: { id: string },
+  profile: { is_admin: boolean; created_at: string } | null,
+): Promise<SpoilerShield | null> {
+  if (!profile || profile.is_admin) return null;
+  const { data: round } = await supabase.from("betting_rounds").select("*")
+    .eq("status", "settled").eq("practice", false)
+    .order("settled_at", { ascending: false }).limit(1).maybeSingle<Round>();
+  if (!round?.settled_at || new Date(profile.created_at) >= new Date(round.settled_at)) return null;
+  const [{ data: reveal }, { data: att }] = await Promise.all([
+    supabase.from("spoiler_reveals").select("round_id").eq("user_id", user.id).eq("round_id", round.id).maybeSingle(),
+    round.event_id
+      ? supabase.from("attendance").select("rsvp, attended").eq("user_id", user.id).eq("event_id", round.event_id).maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
+  if (reveal) return null;
+  if (att && (att.attended || att.rsvp === "going")) return null;
+  return { round };
+}
