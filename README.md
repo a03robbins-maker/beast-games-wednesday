@@ -33,6 +33,15 @@ Watch-party app for **Beast Games Season 3**: watch nights every Wednesday,
   eliminations), season settings (champion deadline, trailer, declare champion),
   members (photo approval, admins), bank (corrections with an audit trail),
   announcements, episodes.
+- **Welcome tour**: a three-screen walkthrough on a member's first visit to each
+  device (jackpot pick, survival bets, bonuses). Replay it from `/rules`.
+- **Home-screen app**: `app/manifest.ts` plus icons in `public/icons/`. On iPhone,
+  Safari → Share → Add to Home Screen; on Android, Chrome menu → Add to Home screen.
+- **Results tick-list** (`/admin/results`): search and tick who went out instead of
+  typing lines; the typed form is still under "Type it instead".
+- **Backup** (`/admin/backup`): download every table as one JSON file, or single
+  tables as CSV. It reads with the admin's own session, so RLS still applies. The
+  file contains members' email addresses: keep it private.
 - **Sound** is off by default (speaker icon in the header). Animations pause when
   the tab is hidden and respect "reduce motion".
 

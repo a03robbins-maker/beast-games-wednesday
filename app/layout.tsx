@@ -10,14 +10,16 @@ import { Avatar } from "@/components/Avatar";
 import { BottomNav } from "@/components/BottomNav";
 import { SoundToggle } from "@/components/SoundToggle";
 import { Toast } from "@/components/Toast";
+import { Welcome } from "@/components/Welcome";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: { default: "Beast Games Wednesday", template: "%s · Beast Games Wednesday" },
   description: "Five Wednesdays. One champion. Zero financial consequences.",
+  appleWebApp: { capable: true, title: "Beast Games", statusBarStyle: "black-translucent" },
 };
 
-export const viewport: Viewport = { themeColor: "#07070b", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { themeColor: "#07070b", width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const { supabase, user, profile } = await getCurrentUser();
@@ -63,6 +65,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         </Suspense>
         {shield ? <SpoilerShield round={shield.round} next={path} /> : children}
         {user && <BottomNav />}
+        {user && !profile?.is_admin && !shield && <Welcome name={name} />}
       </body>
     </html>
   );

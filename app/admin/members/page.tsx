@@ -41,7 +41,7 @@ export default async function AdminMembers({ searchParams }: { searchParams: Pro
         </section>
       )}
       <div className="card" style={{ overflowX: "auto" }}>
-        <table>
+        <table className="sticky-first">
           <thead>
             <tr><th>Member</th><th>Email</th><th>Joined</th><th>Balance</th><th>Going / attended</th><th>Photo</th><th>Role</th><th>Account</th></tr>
           </thead>

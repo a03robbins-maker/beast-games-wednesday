@@ -6,6 +6,7 @@ import type { Contestant, Question, Round, StagedResult } from "@/lib/types";
 import { roundAccepting } from "@/lib/data";
 import { SubmitButton } from "@/components/Buttons";
 import { approveResults, reinstateContestant, setWinner, stageResults, voidBet } from "../economy-actions";
+import { EliminationPicker } from "./EliminationPicker";
 
 type Preview = {
   eliminated: { id: string; number: number | null; name: string; eliminated_episode: number }[];
@@ -67,14 +68,22 @@ export default async function AdminResults({ searchParams }: { searchParams: Pro
       <section className="card stack">
         <h2>1 · Enter eliminations (private)</h2>
         <p className="small muted" style={{ margin: 0 }}>
-          One per line: <code>number or name, episode[, finishing position]</code>. Use <code>safe</code> as the episode to clear a mistake.
-          Nothing here is visible to members until you approve.
+          Tick everyone who went out, then save. Nothing here is visible to members until you approve.
         </p>
-        <form action={stageResults} className="stack">
-          <textarea name="results" className="mono" rows={5} placeholder={"17, 3\nMarcus Bell, 3, 412"} />
-          <label>Source<input name="source" placeholder="e.g. Episode 3 broadcast / openthreadnews.com" /></label>
-          <div><SubmitButton pending="Saving…">Save staged results</SubmitButton></div>
-        </form>
+        <EliminationPicker
+          contestants={contestants.filter((c) => c.status === "active" && !(staged ?? []).some((s) => s.contestant_id === c.id && s.eliminated_episode))}
+          defaultEpisode={Math.max(published + 1, ...stagedEps)} />
+        <details>
+          <summary className="small muted">Type it instead (finishing positions, fixing mistakes)</summary>
+          <form action={stageResults} className="stack" style={{ marginTop: 8 }}>
+            <p className="small muted" style={{ margin: 0 }}>
+              One per line: <code>number or name, episode[, finishing position]</code>. Use <code>safe</code> as the episode to clear a mistake.
+            </p>
+            <textarea name="results" className="mono" rows={5} placeholder={"17, 3\nMarcus Bell, 3, 412"} />
+            <label>Source<input name="source" placeholder="e.g. Episode 3 broadcast / openthreadnews.com" /></label>
+            <div><SubmitButton pending="Saving…">Save staged results</SubmitButton></div>
+          </form>
+        </details>
         {(staged ?? []).some((s) => s.eliminated_episode) && (
           <table className="admin-table">
             <thead><tr><th>Contestant</th><th>Ep.</th><th>Status</th></tr></thead>

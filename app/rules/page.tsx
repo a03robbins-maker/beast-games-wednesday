@@ -1,3 +1,4 @@
+import { ReplayWelcome } from "@/components/Welcome";
 import Link from "next/link";
 
 export const metadata = { title: "How it works" };
@@ -62,6 +63,8 @@ export default function RulesPage() {
           <li>BeastPay lets you send another player 1 or 2 BB per round. Tap them on the leaderboard.</li>
         </ul>
       </section>
+
+      <div className="center"><ReplayWelcome /></div>
 
       <section className="card stack small">
         <strong>🍿 Showing up pays</strong>
