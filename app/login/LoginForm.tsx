@@ -33,6 +33,10 @@ function CodeForm({ email, next }: { email: string; next: string }) {
       <p className="small muted" style={{ margin: 0 }}>
         Or tap the link in the email. If it opens inside your email app, use the code instead so you stay signed in here.
       </p>
+      <p className="small" style={{ margin: 0 }}>
+        Nothing after a couple of minutes? Check spam, or{" "}
+        <a href={`/login?next=${encodeURIComponent(next)}`}>fix a typo in your email</a>.
+      </p>
     </form>
   );
 }
