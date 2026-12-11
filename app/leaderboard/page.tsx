@@ -94,6 +94,8 @@ export default async function LeaderboardPage() {
                     <span className={`rating r-${r.rating.code}`} title={r.rating.title}>{r.rating.code}</span>
                     <span className={`badge ${t.tone === "muted" ? "" : t.tone}`} style={{ fontSize: ".68rem" }}>💰 {t.text}</span>
                     {r.bailouts > 0 && <span className="badge" style={{ fontSize: ".68rem" }}>🏦 ×{r.bailouts}</span>}
+                    {r.nights > 0 && <span className="badge" style={{ fontSize: ".68rem" }} title="Watch nights attended">🍿 ×{r.nights}</span>}
+                    {r.snackRuns > 0 && <span className="badge" style={{ fontSize: ".68rem" }} title="Times brought snacks">🥨 ×{r.snackRuns}</span>}
                   </span>
                 </span>
                 <span className="bal">{r.balance.toLocaleString("en-US")}<br /><Change p={r} /></span>

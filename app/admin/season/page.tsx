@@ -43,7 +43,10 @@ export default async function AdminSeason() {
           <label>Minimum bet<input name="wager_min" type="number" min={1} defaultValue={settings.wager_min ?? 50} /></label>
           <label>Maximum bet<input name="wager_max" type="number" min={1} defaultValue={settings.wager_max ?? 500} /></label>
           <label>Bet step<input name="wager_step" type="number" min={1} defaultValue={settings.wager_step ?? 50} /></label>
+          <label>Attendance bonus (BB per night)<input name="attendance_bonus" type="number" min={0} max={10000} defaultValue={settings.attendance_bonus ?? 100} /></label>
+          <label>Snack bonus (BB per night)<input name="snack_bonus" type="number" min={0} max={10000} defaultValue={settings.snack_bonus ?? 50} /></label>
         </div>
+        <p className="small muted" style={{ margin: 0 }}>Bonus changes apply to people you tick from now on; bonuses already paid keep their amount.</p>
         <label>
           Official trailer (YouTube link)
           <input name="trailer_url" type="url" pattern="https://.*" defaultValue={settings.trailer_url ?? ""} placeholder="https://www.youtube.com/watch?v=…" />

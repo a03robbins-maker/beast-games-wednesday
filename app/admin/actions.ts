@@ -138,6 +138,18 @@ export async function setAttended(formData: FormData) {
   redirect(error ? `/admin/attendance?event=${eventId}&err=${encodeURIComponent(error.message)}` : `/admin/attendance?event=${eventId}`);
 }
 
+export async function setBroughtSnacks(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const eventId = String(formData.get("event_id"));
+  const { error } = await supabase.rpc("set_brought_snacks", {
+    p_event: eventId,
+    p_user: String(formData.get("user_id")),
+    p_brought: formData.get("brought") === "true",
+  });
+  revalidatePath("/", "layout");
+  redirect(error ? `/admin/attendance?event=${eventId}&err=${encodeURIComponent(error.message)}` : `/admin/attendance?event=${eventId}`);
+}
+
 // ── Contestants (bulk import etc. live in economy-actions.ts) ──
 export async function saveContestantPhoto(id: string, url: string) {
   const { supabase } = await requireAdmin();

@@ -89,6 +89,7 @@ supabase/migrations/003_economy.sql  Beast Bucks economy: jackpot, rounds, credi
 supabase/migrations/004_practice_members.sql  Practice rounds, removing/deleting members
 supabase/migrations/005_spoilers_reminders.sql  Spoiler shield, betting reminders
 supabase/migrations/006_practice_like_real.sql  Practice rounds with survival bets + pretend eliminations
+supabase/migrations/007_bonuses.sql  Attendance and snack bonuses
 supabase/tests/            database tests (local Postgres 16): run.sh .
 ```
 
@@ -188,6 +189,13 @@ Editor and click **Run** (after 004).
   variables: `RESEND_API_KEY` (a Resend API key with sending access) and
   `EMAIL_FROM` (e.g. `Beast Games <noreply@your-domain>`, on a domain verified
   in Resend: the same sender Supabase's SMTP uses). Then redeploy.
+
+### 1c-4. Attendance and snack bonuses
+
+Run `supabase/migrations/007_bonuses.sql` (after 006). On Control Room →
+RSVPs & snacks, "Mark attended" pays 100 BB and "Brought snacks" pays 50 BB
+(change on Season & jackpot); unticking takes it back. The leaderboard shows
+🍿/🥨 counts, and the season awards add Perfect Attendance and The Snack Tycoon.
 
 ### 1d. (Optional) AI-written Beast Street Journal
 

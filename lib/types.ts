@@ -37,6 +37,7 @@ export type Attendance = {
   rsvp: Rsvp;
   attended: boolean;
   bringing: "yes" | "no" | null;
+  brought_snacks?: boolean;
   snack: string | null;
 };
 
@@ -46,6 +47,8 @@ export type Settings = {
   winner_contestant_id: string | null;
   winner_declared_at: string | null;
   allowance_pct?: number;
+  attendance_bonus?: number;
+  snack_bonus?: number;
   allowance_cap?: number;
   wager_min?: number;
   wager_max?: number;
@@ -98,7 +101,7 @@ export type LedgerRow = {
   id: number;
   user_id: string;
   amount: number;
-  kind: "start" | "prediction" | "champion" | "bailout" | "adjustment" | "survival" | "jackpot" | "transfer";
+  kind: "start" | "prediction" | "champion" | "bailout" | "adjustment" | "survival" | "jackpot" | "transfer" | "attendance" | "snacks";
   ref: string;
   note: string | null;
   created_by: string | null;

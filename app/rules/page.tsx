@@ -64,6 +64,15 @@ export default function RulesPage() {
       </section>
 
       <section className="card stack small">
+        <strong>🍿 Showing up pays</strong>
+        <ul className="muted" style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 4 }}>
+          <li>Come to a watch night: +100 BB attendance bonus (🍿 on the leaderboard).</li>
+          <li>Bring snacks: +50 BB snack bonus (🥨). The Commissioner confirms both at the party.</li>
+          <li>End-of-season awards include Perfect Attendance and The Snack Tycoon.</li>
+        </ul>
+      </section>
+
+      <section className="card stack small">
         <strong>⚖️ Insider trading policy</strong>
         <p className="muted" style={{ margin: 0 }}>
           Players are prohibited from using advance knowledge of episode outcomes to place wagers. Violators may be investigated by the

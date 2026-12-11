@@ -29,8 +29,10 @@ for i in 1 2; do
   [ -n "$(echo "$out" | grep -i error)" ] && { echo "005 run $i failed: $out"; exit 1; }
   out=$($P -v ON_ERROR_STOP=1 -f $R/supabase/migrations/006_practice_like_real.sql 2>&1 | grep -v NOTICE)
   [ -n "$(echo "$out" | grep -i error)" ] && { echo "006 run $i failed: $out"; exit 1; }
+  out=$($P -v ON_ERROR_STOP=1 -f $R/supabase/migrations/007_bonuses.sql 2>&1 | grep -v NOTICE)
+  [ -n "$(echo "$out" | grep -i error)" ] && { echo "007 run $i failed: $out"; exit 1; }
 done
-echo "PASS  migrations 002 + 003 + 004 + 005 + 006 ran (each twice)"
+echo "PASS  migrations 002 + 003 + 004 + 005 + 006 + 007 ran (each twice)"
 pass=0; fail=0
 t(){ out=$($P -v ON_ERROR_STOP=1 -c "set role authenticated; set request.jwt.claim.sub='$2'; $3" 2>&1); rc=$?
   last=$(echo "$out" | tail -1)
@@ -281,4 +283,28 @@ t "practice out list stored" $B "select practice_out = '{$L}' from betting_round
 t "standings: C +400 first" $B "select name || ' ' || net from practice_standings('$R9') limit 1" "=Cat 400"
 t "standings: B +100" $B "select net from practice_standings('$R9') where name='Bob'" "=100"
 t "no standings for real rounds" $B "select count(*) from practice_standings('$R1')" "=0"
+echo "--- 007: attendance + snack bonuses"
+EV=e0000000-0000-0000-0000-000000000001
+su "insert into events(id,title,starts_at) values ('$EV','Premiere Night',now())"
+DB=$(sq "select balance_of('$D')")
+t "member can't mark attendance" $B "select set_attended('$EV','$D',true)" fail
+t "member can't mark snacks" $B "select set_brought_snacks('$EV','$D',true)" fail
+t "member can't call sync_bonus" $B "select sync_bonus('$EV','$D','attendance',true)" fail
+t "member can't set own snack flag" $D "update attendance set brought_snacks=true where user_id='$D'" fail
+t "admin marks D attended" $A "select set_attended('$EV','$D',true)" ok
+t "D +100" $D "select balance from my_wallet()" "=$((DB+100))"
+t "marking again pays nothing" $A "select set_attended('$EV','$D',true)" ok
+t "still +100" $D "select balance from my_wallet()" "=$((DB+100))"
+t "admin marks D brought snacks" $A "select set_brought_snacks('$EV','$D',true)" ok
+t "D +150" $D "select balance from my_wallet()" "=$((DB+150))"
+t "attendance in feed" $D "select count(*) from activity where kind='attendance' and user_id='$D'" "=1"
+t "untick attendance takes it back" $A "select set_attended('$EV','$D',false)" ok
+t "D +50" $D "select balance from my_wallet()" "=$((DB+50))"
+t "re-tick pays again once" $A "select set_attended('$EV','$D',true)" ok
+t "D +150 again" $D "select balance from my_wallet()" "=$((DB+150))"
+t "admin changes bonus to 200" $A "update season_settings set attendance_bonus=200 where id=1" ok
+t "member can't change bonus" $B "update season_settings set attendance_bonus=5000 where id=1 returning 1" "="
+t "existing night keeps its amount" $A "select set_attended('$EV','$D',true)" ok
+t "D still +150" $D "select balance from my_wallet()" "=$((DB+150))"
+t "D sees bonus rows" $D "select count(*) from ledger where user_id='$D' and kind in ('attendance','snacks')" "=4"
 echo "=== $pass passed, $fail failed"

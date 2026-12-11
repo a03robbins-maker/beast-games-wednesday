@@ -25,6 +25,8 @@ const KIND_LABEL: Record<LedgerRow["kind"], string> = {
   adjustment: "Control Room adjustment",
   jackpot: "MEGA JACKPOT",
   transfer: "BeastPay",
+  attendance: "Attendance bonus",
+  snacks: "Snack bonus",
 };
 
 export default async function BetsPage() {

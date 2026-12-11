@@ -195,6 +195,8 @@ export type Profile = Player & {
   given: number;
   received: number;
   jackpotWon: number;
+  nights: number;
+  snackRuns: number;
   change: number | null;
   losingWagers: number;
   worstRound: number;
@@ -232,6 +234,9 @@ export function buildProfiles(players: Player[], ledger: LedgerEntry[], snapshot
       given: -sum((l) => l.kind === "transfer" && l.amount < 0),
       received: sum((l) => l.kind === "transfer" && l.amount > 0),
       jackpotWon: sum((l) => l.kind === "jackpot"),
+      // Each tick adds a positive bonus row and each untick a negative one.
+      nights: rows.filter((l) => l.kind === "attendance").reduce((n, l) => n + Math.sign(l.amount), 0),
+      snackRuns: rows.filter((l) => l.kind === "snacks").reduce((n, l) => n + Math.sign(l.amount), 0),
       change: latest > 1 && prevBal !== undefined ? balance - prevBal : null,
       losingWagers: -bets.filter((l) => l.amount < 0).reduce((n, l) => n + l.amount, 0),
       worstRound: Math.min(0, ...perRound.values()),
@@ -278,6 +283,8 @@ export function computeAwards(profiles: Profile[]): Award[] {
   const comeback = top(profiles, (p) => p.comeback, (v) => v > 0);
   const paper = top(profiles, (p) => -p.worstRound, (v) => v > 0);
   const phil = top(profiles, (p) => p.given, (v) => v > 0);
+  const regular = top(profiles, (p) => p.nights, (v) => v > 0);
+  const snacker = top(profiles, (p) => p.snackRuns, (v) => v > 0);
   return [
     { key: "billionaire", title: "The Beast Billionaire", blurb: "Highest final balance. Overall champion.", winners: names(billionaire.names), value: n(billionaire.best) },
     { key: "wolf", title: "The Wolf of Beast Street", blurb: "Highest lifetime betting profit.", winners: names(wolf.names), value: n(wolf.best) },
@@ -287,5 +294,7 @@ export function computeAwards(profiles: Profile[]): Award[] {
     { key: "comeback", title: "The Comeback Kid", blurb: "Biggest betting recovery from a low.", winners: names(comeback.names), value: n(comeback.best) },
     { key: "paper", title: "The Paper Hands Award", blurb: "Worst single-round betting loss.", winners: names(paper.names), value: n(-paper.best) },
     { key: "philanthropist", title: "The Philanthropist", blurb: "Most Beast Bucks donated via BeastPay.", winners: names(phil.names), value: n(phil.best) },
+    { key: "attendance", title: "Perfect Attendance", blurb: "Showed up to the most watch nights.", winners: names(regular.names), value: `${regular.best} night${regular.best === 1 ? "" : "s"}` },
+    { key: "snacks", title: "The Snack Tycoon", blurb: "Brought snacks the most times.", winners: names(snacker.names), value: `${snacker.best} snack run${snacker.best === 1 ? "" : "s"}` },
   ];
 }

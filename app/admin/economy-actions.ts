@@ -158,9 +158,12 @@ export async function saveWagerDefaults(formData: FormData) {
   const row = {
     allowance_pct: n("allowance_pct"), allowance_cap: n("allowance_cap"),
     wager_min: n("wager_min"), wager_max: n("wager_max"), wager_step: n("wager_step"),
+    attendance_bonus: n("attendance_bonus"), snack_bonus: n("snack_bonus"),
     trailer_url: text(formData, "trailer_url"), updated_at: new Date().toISOString(),
   };
-  if (Object.values(row).some((v) => typeof v === "number" && (!Number.isFinite(v) || v < 1)) || row.wager_min > row.wager_max) {
+  const bonusOk = [row.attendance_bonus, row.snack_bonus].every((v) => Number.isFinite(v) && v >= 0 && v <= 10000);
+  const { attendance_bonus: _a, snack_bonus: _s, ...limits } = row;
+  if (!bonusOk || Object.values(limits).some((v) => typeof v === "number" && (!Number.isFinite(v) || v < 1)) || row.wager_min > row.wager_max) {
     done("/admin/season", { message: "Check the numbers: all must be positive and min ≤ max." });
   }
   const { error } = await supabase.from("season_settings").update(row).eq("id", 1);
