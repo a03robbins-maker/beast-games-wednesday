@@ -22,13 +22,14 @@ export default async function AdminResults({ searchParams }: { searchParams: Pro
   const { supabase } = await requireAdmin();
   const settings = await getSettings(supabase);
   const published = settings.published_through ?? 0;
+  const watched = Math.max(settings.watched_through ?? 0, published);
 
   if (reveal !== "1") {
     return (
       <div className="stack" style={{ gap: 20 }}>
         <h1>Results</h1>
         <section className="card card-gold stack center">
-          <p style={{ margin: 0 }}>Published through <strong>Episode {published || "—"}</strong>. Members only ever see published results.</p>
+          <p style={{ margin: 0 }}>Watched through <strong>Episode {watched || "—"}</strong> · published through <strong>Episode {published || "—"}</strong>. Members only ever see published results.</p>
           <p className="muted small" style={{ margin: 0 }}>The next screen shows staged eliminations. If you haven&apos;t watched yet, look away.</p>
           <Link href="/admin/results?reveal=1" className="btn btn-gold">⚠️ Reveal results — contains spoilers</Link>
         </section>
@@ -43,9 +44,21 @@ export default async function AdminResults({ searchParams }: { searchParams: Pro
     supabase.from("betting_rounds").select("*").returns<Round[]>(),
     supabase.from("episode_flags").select("episode, no_eliminations").returns<{ episode: number; no_eliminations: boolean }[]>(),
   ]);
+  if (watched <= published) {
+    return (
+      <div className="stack" style={{ gap: 20 }}>
+        <h1>Results</h1>
+        <section className="card stack center">
+          <p style={{ margin: 0 }}>You&apos;ve watched through <strong>Episode {watched || "—"}</strong> and it&apos;s all published. Nothing to enter.</p>
+          <p className="muted small" style={{ margin: 0 }}>After your next watch night, change &ldquo;We&apos;ve watched through&rdquo; at the top of this page, then come back here.</p>
+        </section>
+      </div>
+    );
+  }
   const contestants = cs ?? [];
   const stagedEps = (staged ?? []).map((s) => s.eliminated_episode ?? 0);
-  const through = Math.max(1, Number(t) || Math.max(published + 1, ...stagedEps));
+  // Never past the episode you've watched.
+  const through = Math.min(watched, Math.max(1, Number(t) || Math.max(published + 1, ...stagedEps.filter((e) => e <= watched))));
   const { data: preview, error } = await supabase.rpc("preview_results", { p_through: through });
   const p = preview as Preview | null;
   const label = (id: string) => { const c = contestants.find((x) => x.id === id); return c ? contestantLabel(c) : "?"; };
@@ -87,7 +100,7 @@ export default async function AdminResults({ searchParams }: { searchParams: Pro
         </p>
         <EliminationPicker
           contestants={contestants.filter((c) => c.status === "active" && !(staged ?? []).some((s) => s.contestant_id === c.id && s.eliminated_episode))}
-          defaultEpisode={Math.max(published + 1, ...stagedEps)} />
+          defaultEpisode={Math.min(watched, Math.max(published + 1, ...stagedEps))} minEpisode={published + 1} maxEpisode={watched} />
         <details>
           <summary className="small muted">Type it instead (finishing positions, fixing mistakes)</summary>
           <form action={stageResults} className="stack" style={{ marginTop: 8 }}>
@@ -138,7 +151,7 @@ export default async function AdminResults({ searchParams }: { searchParams: Pro
         <h2>2 · Preview through episode</h2>
         <form className="row" method="get">
           <input type="hidden" name="reveal" value="1" />
-          <label style={{ width: 160 }}>Last episode watched<input type="number" name="through" min={1} max={99} defaultValue={through} /></label>
+          <label style={{ width: 160 }}>Last episode watched<input type="number" name="through" min={published + 1} max={watched} defaultValue={through} /></label>
           <button type="submit" className="secondary">Update preview</button>
         </form>
         {episodes.length > 0 && (

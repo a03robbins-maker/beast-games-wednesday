@@ -319,6 +319,17 @@ export async function saveJournal(formData: FormData) {
   done("/admin/journal", error);
 }
 
+/** "We've watched through Episode N" — the spoiler line for everything. */
+export async function setWatchedThrough(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const back = String(formData.get("back") ?? "/admin");
+  const path = back.startsWith("/admin") ? back.split("?")[0] : "/admin";
+  const ep = Math.trunc(Number(formData.get("watched_through")));
+  if (!Number.isFinite(ep) || ep < 0 || ep > 99) done(path, { message: "Pick an episode between 0 and 99." });
+  const { error } = await supabase.from("season_settings").update({ watched_through: ep }).eq("id", 1);
+  done(path, error, "watchedThrough");
+}
+
 /** What happened on the show + optional lore, for the round's edition. */
 export async function saveJournalNotes(formData: FormData) {
   const { supabase } = await requireAdmin();

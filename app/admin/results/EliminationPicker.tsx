@@ -8,7 +8,8 @@ import { stageResults } from "../economy-actions";
 
 /** Tick who went out in an episode. Builds the same "number, episode" lines
  *  the text box takes and stages them privately. */
-export function EliminationPicker({ contestants, defaultEpisode }: { contestants: Contestant[]; defaultEpisode: number }) {
+export function EliminationPicker({ contestants, defaultEpisode, minEpisode = 1, maxEpisode = 99 }:
+  { contestants: Contestant[]; defaultEpisode: number; minEpisode?: number; maxEpisode?: number }) {
   const [episode, setEpisode] = useState(defaultEpisode);
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
@@ -27,7 +28,8 @@ export function EliminationPicker({ contestants, defaultEpisode }: { contestants
       <input type="hidden" name="results" value={lines} />
       <label style={{ maxWidth: 200 }}>
         Went out in episode
-        <input type="number" min={1} max={99} value={episode} onChange={(e) => setEpisode(Math.max(1, Math.trunc(Number(e.target.value) || 1)))} />
+        <input type="number" min={minEpisode} max={maxEpisode} value={episode}
+          onChange={(e) => setEpisode(Math.min(maxEpisode, Math.max(minEpisode, Math.trunc(Number(e.target.value) || minEpisode))))} />
       </label>
       <input type="search" placeholder="Search name, number or country…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search contestants" />
       {chosen.length > 0 && (

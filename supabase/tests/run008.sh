@@ -5,7 +5,7 @@
 R=$1; T=$(dirname "$0")
 bash $T/run004.sh $R | tail -1
 P="psql -h /var/tmp/bgw-pg -p 5499 -U postgres -q -At -d e"
-for f in $R/supabase/migrations/0{08,09,10}_*.sql; do
+for f in $R/supabase/migrations/0{08,09,10,11,12}_*.sql; do
   [ -f "$f" ] || continue
   for i in 1 2; do
     out=$($P -v ON_ERROR_STOP=1 -f $f 2>&1 | grep -v NOTICE)
@@ -13,6 +13,8 @@ for f in $R/supabase/migrations/0{08,09,10}_*.sql; do
   done
   echo "PASS  $(basename $f) ran twice"
 done
+# Earlier tests enter results for many episodes; 012's tests narrow this below.
+$P -c "update season_settings set watched_through = 99 where id = 1" >/dev/null
 A=00000000-0000-0000-0000-00000000000a; B=00000000-0000-0000-0000-00000000000b
 C=00000000-0000-0000-0000-00000000000c; D=00000000-0000-0000-0000-00000000000d
 pass=0; fail=0
@@ -208,4 +210,20 @@ su "update season_settings set transfer_limit=500"
 t "B sends 1 BB (drops to BBB)" $B "select send_bb('$C',1,'gift') is not null" "=t"
 t "roast posted" $C "select body from activity where kind='downgrade' order by id desc limit 1" "=📉 Bob's credit just dropped to BBB. Generosity is not a financial strategy."
 t "no roast without a drop" $B "select send_bb('$C',1,'gift'); select count(*) from activity where kind='downgrade' and body like '📉 Bob%'" "=1"
+
+echo "--- 011: journal notes"
+su "insert into journal_notes(round_id, lore) select id, 'secret lore' from betting_rounds limit 1 on conflict (round_id) do update set lore='secret lore'"
+t "members can't read notes" $B "select count(*) from journal_notes" "=0"
+t "members can't write notes" $B "insert into journal_notes(round_id) select id from betting_rounds limit 1" fail
+t "admin reads notes" $A "select count(*) > 0 from journal_notes" "=t"
+
+echo "--- 012: watched through"
+W=$($P -c "select published_through from season_settings where id=1")
+t "admin sets watched through" $A "update season_settings set watched_through = $W where id = 1" ok
+t "can't set below published" $A "update season_settings set watched_through = $W - 1 where id = 1" fail
+t "can't enter an unwatched elimination" $A "insert into contestant_results(contestant_id, eliminated_episode) select id, $W + 1 from contestants where status = 'active' limit 1 on conflict (contestant_id) do update set eliminated_episode = excluded.eliminated_episode" fail
+t "can't flag an unwatched episode" $A "insert into episode_flags(episode,no_eliminations) values ($W + 1, true)" fail
+t "can't approve an unwatched episode" $A "select approve_results($W + 1)" fail
+t "members can't change it" $B "update season_settings set watched_through = 99 where id = 1; select watched_through from season_settings where id = 1" "=$W"
+t "after watching, flag allowed" $A "update season_settings set watched_through = $W + 1 where id = 1; insert into episode_flags(episode,no_eliminations) values ($W + 1, true) on conflict (episode) do update set no_eliminations = true" ok
 echo "=== $pass passed, $fail failed"

@@ -117,6 +117,7 @@ export const MESSAGES = {
   goingHome: "💀 Going Home bet filed. May the odds be ever in your disfavor (theirs).",
   cancelled: "Bet cancelled. The markets pretend this never happened.",
   sent: "Transfer successful. Your generosity will undoubtedly transform their financial future.",
+  watchedThrough: "Got it. Everything is now based on the episodes you've watched.",
   notesSaved: "Notes filed with the newsroom. Regenerate the edition to use them.",
   creditDrop: "📉 Transfer sent, and your BeastCredit rating just dropped. Generosity is not a financial strategy.",
   published: "Results published. Fortunes have changed hands.",

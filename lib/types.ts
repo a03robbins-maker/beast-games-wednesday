@@ -56,6 +56,8 @@ export type Settings = {
   bailout_floor?: number;
   transfer_limit?: number;
   published_through?: number;
+  /** "We've watched through Episode N": nothing past it is entered, approved or written about. */
+  watched_through?: number;
   break_starts_at?: string | null;
   break_ends_at?: string | null;
   break_back_at?: string | null;
