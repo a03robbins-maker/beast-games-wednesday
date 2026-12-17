@@ -46,7 +46,10 @@ c(){ echo "c0000000-0000-0000-0000-00000000000$1"; }
 su "insert into contestants(id,number,name) values ('$(c 1)',1,'Ann'),('$(c 2)',2,'Ben'),('$(c 3)',3,'Cy'),('$(c 4)',4,'Di'),('$(c 5)',5,'Ed'),('$(c 6)',6,'Fay'),('$(c 7)',7,'Gus')"
 
 echo "--- carry-over + mega jackpot"
-t "legacy pick became a 100,000 BB ticket" $A "select jackpot from jackpot_tickets where user_id='$A'" "=100000"
+# The seeded tier deadlines are real dates; tests run against a moving clock,
+# so the legacy ticket gets whichever tier was open when 003 ran.
+t "legacy pick became a ticket at the open tier" $A "select jackpot = (select amount from jackpot_tiers where tier = t.tier) from jackpot_tickets t where user_id='$A'" "=t"
+su "update jackpot_tiers set closes_at = now() + make_interval(days => tier * 7)"
 t "current tier is The Blind Bet" $B "select title from current_jackpot_tier()" "=The Blind Bet"
 t "B locks Fay for 100,000" $B "select lock_jackpot_ticket('$(c 6)')" "=100000"
 t "B cannot change ticket" $B "select lock_jackpot_ticket('$(c 1)')" fail

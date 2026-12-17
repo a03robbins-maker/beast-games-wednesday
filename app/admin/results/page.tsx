@@ -5,7 +5,7 @@ import { contestantLabel } from "@/components/ContestantFace";
 import type { Contestant, Question, Round, StagedResult } from "@/lib/types";
 import { roundAccepting } from "@/lib/data";
 import { SubmitButton } from "@/components/Buttons";
-import { approveResults, reinstateContestant, setWinner, stageResults, voidBet } from "../economy-actions";
+import { approveResults, reinstateContestant, setNoEliminations, setWinner, stageResults, voidBet } from "../economy-actions";
 import { EliminationPicker } from "./EliminationPicker";
 
 type Preview = {
@@ -35,11 +35,12 @@ export default async function AdminResults({ searchParams }: { searchParams: Pro
     );
   }
 
-  const [{ data: cs }, { data: staged }, { data: openQs }, { data: rs }] = await Promise.all([
+  const [{ data: cs }, { data: staged }, { data: openQs }, { data: rs }, { data: flags }] = await Promise.all([
     supabase.from("contestants").select("*").order("number", { nullsFirst: false }).order("name").returns<Contestant[]>(),
     supabase.from("contestant_results").select("*").returns<StagedResult[]>(),
     supabase.from("questions").select("*").eq("status", "open").order("created_at").returns<Question[]>(),
     supabase.from("betting_rounds").select("*").returns<Round[]>(),
+    supabase.from("episode_flags").select("episode, no_eliminations").returns<{ episode: number; no_eliminations: boolean }[]>(),
   ]);
   const contestants = cs ?? [];
   const stagedEps = (staged ?? []).map((s) => s.eliminated_episode ?? 0);
@@ -59,6 +60,19 @@ export default async function AdminResults({ searchParams }: { searchParams: Pro
     if (r?.practice) return false; // settled on the Rounds page
     return !!r && (settlingIds.has(r.id) || (!roundAccepting(r, nowMs) && !!r.opens_at && new Date(r.opens_at).getTime() <= nowMs));
   });
+  // Every unpublished episode up to the one being approved needs either
+  // eliminations or an explicit "nobody went home" tick.
+  const episodes = Array.from({ length: Math.max(0, through - published) }, (_, i) => published + 1 + i).map((ep) => ({
+    ep,
+    out: (staged ?? []).filter((s) => s.eliminated_episode === ep).length,
+    none: (flags ?? []).some((f) => f.episode === ep && f.no_eliminations),
+  }));
+  const missing = episodes.filter((e) => !e.out && !e.none).map((e) => e.ep);
+  const twists = episodes.filter((e) => e.none).map((e) => e.ep);
+  const approveConfirm = [
+    ...twists.map((ep) => `Nobody went home in Ep ${ep} — settle survival bets as WON?`),
+    `Publish results through Episode ${through}? Members will see them immediately.`,
+  ].join("\n\n");
   const roundName = (id: string | null | undefined) => (rs ?? []).find((r) => r.id === id)?.name;
 
   return (
@@ -110,6 +124,27 @@ export default async function AdminResults({ searchParams }: { searchParams: Pro
           <label style={{ width: 160 }}>Last episode watched<input type="number" name="through" min={1} max={99} defaultValue={through} /></label>
           <button type="submit" className="secondary">Update preview</button>
         </form>
+        {episodes.length > 0 && (
+          <div className="stack" style={{ gap: 6 }}>
+            {episodes.map((e) => (
+              <div key={e.ep} className="row between ep-check">
+                <span><strong>Episode {e.ep}</strong>{" "}
+                  {e.out ? <span className="badge">{e.out} out</span> : e.none ? <span className="badge good">😱 Nobody went home</span> : <span className="badge bad">Not entered</span>}
+                </span>
+                {!e.out && (
+                  <form action={setNoEliminations}>
+                    <input type="hidden" name="episode" value={e.ep} />
+                    <input type="hidden" name="through" value={through} />
+                    <input type="hidden" name="on" value={e.none ? "false" : "true"} />
+                    <SubmitButton className={e.none ? "link" : "secondary"} pending="Saving…">
+                      {e.none ? "Undo" : "☐ No eliminations this episode"}
+                    </SubmitButton>
+                  </form>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
         {error && <p className="error">{error.message}</p>}
         {p && (
           <div className="stack small">
@@ -176,9 +211,15 @@ export default async function AdminResults({ searchParams }: { searchParams: Pro
         {p?.winner && !settings.winner_contestant_id && (
           <label className="row" style={{ gap: 8 }}><input type="checkbox" name="crown" style={{ width: "auto" }} /> Also crown {p.winner.name} and pay Mega Jackpots</label>
         )}
-        <SubmitButton className="btn-gold btn-huge" pending="Publishing…" confirm={`Publish results through Episode ${through}? Members will see them immediately.`}>
-          APPROVE &amp; PUBLISH RESULTS
-        </SubmitButton>
+        {missing.length > 0 ? (
+          <p className="error" style={{ margin: 0 }}>
+            Episode {missing.join(", ")}: enter who went out, or tick &ldquo;No eliminations this episode&rdquo; above.
+          </p>
+        ) : (
+          <SubmitButton className="btn-gold btn-huge" pending="Publishing…" confirm={approveConfirm}>
+            APPROVE &amp; PUBLISH RESULTS
+          </SubmitButton>
+        )}
       </form>
 
       {contestants.some((c) => c.status === "eliminated") && (

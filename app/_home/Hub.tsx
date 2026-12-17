@@ -10,7 +10,7 @@ import { MESSAGES, ordinal } from "@/lib/season";
 import type { Activity, Wallet, WatchEvent } from "@/lib/types";
 
 const ICON: Record<string, string> = {
-  bailout: "🏦", ticket: "🎟️", collapse: "🕯️", upgrade: "📈", downgrade: "📉", transfer: "💸", jackpot: "💰", attendance: "🍿", snacks: "🥨",
+  bailout: "🏦", ticket: "🎟️", collapse: "🕯️", upgrade: "📈", downgrade: "📉", transfer: "💸", jackpot: "💰", attendance: "🍿", snacks: "🥨", twist: "😱",
 };
 
 export function Hub({

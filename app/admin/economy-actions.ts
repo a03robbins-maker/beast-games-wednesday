@@ -328,3 +328,13 @@ export async function reinstateContestant(formData: FormData) {
   const { error } = await supabase.from("contestants").update({ status: "active", eliminated_episode: null }).eq("id", id);
   done("/admin/results?reveal=1", error);
 }
+
+// ── "No eliminations this episode" ───────────────────────────
+export async function setNoEliminations(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const episode = Math.trunc(Number(formData.get("episode")));
+  const on = formData.get("on") === "true";
+  const back = `/admin/results?reveal=1&through=${Math.trunc(Number(formData.get("through"))) || episode}`;
+  const { error } = await supabase.rpc("set_no_eliminations", { p_episode: episode, p_on: on });
+  done(back, error);
+}
