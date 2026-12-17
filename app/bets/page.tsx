@@ -52,7 +52,9 @@ export default async function BetsPage() {
   const allPreds = preds ?? [];
   const mine = new Map(allPreds.filter((p) => p.user_id === user.id).map((p) => [p.question_id, p]));
   const survival = sbets ?? [];
-  const accepting = round ? roundAccepting(round, now) : false;
+  const onBreak = !!settings.break_starts_at && !!settings.break_ends_at
+    && now >= new Date(settings.break_starts_at).getTime() && now < new Date(settings.break_ends_at).getTime();
+  const accepting = round ? roundAccepting(round, now) && !onBreak : false;
   const room = mr ? Math.max(0, Math.min(mr.allowance - mr.spent, mr.available)) : 0;
   const myRoundBets = round ? survival.filter((b) => b.round_id === round.id && b.user_id === user.id && b.outcome !== "void") : [];
   const roundProps = round ? questions.filter((q) => q.round_id === round.id && q.status === "open") : [];
@@ -111,6 +113,13 @@ export default async function BetsPage() {
               🎓 PRACTICE ROUND: play money. Bet freely; nothing you win or lose here touches your real balance.
             </p>
           ) : <p className="muted" style={{ margin: 0 }}>{formatEpisodes(round.episodes)}</p>}
+          <p className="small muted round-times" style={{ margin: 0 }}>
+            🟢 Opens {round.opens_at ? formatDateTime(round.opens_at) : "when the previous round settles"}
+            {" · "}🔒 Locks {round.closes_at ? formatDateTime(round.closes_at) : "at watch-night start"}
+          </p>
+          {onBreak && (
+            <div className="notice gold">{settings.break_label || "🎄 Christmas break"}: no bets or bailouts this week. Betting reopens {settings.break_ends_at ? formatDateTime(settings.break_ends_at) : "soon"}.</div>
+          )}
           {accepting && round.closes_at && (
             <>
               <span className="kicker" style={{ margin: 0 }}>Betting closes in</span>

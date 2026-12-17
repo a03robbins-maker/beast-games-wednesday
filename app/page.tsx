@@ -75,6 +75,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
         activity={activity}
         headline={journal ? { id: journal.id, text: journal.headline } : null}
         seasonOver={!!settings.winner_declared_at}
+        holiday={settings.break_starts_at && settings.break_back_at && now >= new Date(settings.break_starts_at).getTime() && now < new Date(settings.break_back_at).getTime()
+          ? { label: settings.break_label || "🎄 Christmas break", back_at: settings.break_back_at } : null}
         now={now}
       />
     </>

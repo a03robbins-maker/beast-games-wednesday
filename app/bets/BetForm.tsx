@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { SubmitButton } from "@/components/Buttons";
+import { NoSpoilers } from "@/components/NoSpoilers";
 import { placeBet } from "./actions";
 import { Payout, WagerLabel } from "./Payout";
 
@@ -51,6 +52,7 @@ export function BetForm({
       {option !== null && wager !== null && (
         <Payout wager={wager} balance={balance} practice={practice} winLabel={`If “${options[option]}” is right`} loseLabel="If wrong" />
       )}
+      <NoSpoilers />
       <SubmitButton disabled={option === null || wager === null || !!unchanged} pending="Consulting the markets…" className="full">
         {current ? (unchanged ? "✓ Bet placed" : "Update my bet") : "Confirm bet"}
       </SubmitButton>

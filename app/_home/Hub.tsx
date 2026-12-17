@@ -10,11 +10,11 @@ import { MESSAGES, ordinal } from "@/lib/season";
 import type { Activity, Wallet, WatchEvent } from "@/lib/types";
 
 const ICON: Record<string, string> = {
-  bailout: "🏦", ticket: "🎟️", collapse: "🕯️", upgrade: "📈", downgrade: "📉", transfer: "💸", jackpot: "💰", attendance: "🍿", snacks: "🥨", twist: "😱",
+  bailout: "🏦", ticket: "🎟️", collapse: "🕯️", upgrade: "📈", downgrade: "📉", transfer: "💸", jackpot: "💰", attendance: "🍿", snacks: "🥨", twist: "😱", fraud: "🚨",
 };
 
 export function Hub({
-  name, avatarUrl, wallet, me, players, next, ticker, round, jackpot, notices, activity, headline, seasonOver, now,
+  name, avatarUrl, wallet, me, players, next, ticker, round, jackpot, notices, activity, headline, seasonOver, now, holiday,
 }: {
   name: string;
   avatarUrl: string | null;
@@ -26,6 +26,7 @@ export function Hub({
   round: { name: string; accepting: boolean; closes_at: string | null; opens_at: string | null; bets: number } | null;
   jackpot: { open: number | null; closes_at: string | null };
   notices: { tone: "gold" | "bad" | ""; text: string }[];
+  holiday?: { label: string; back_at: string } | null;
   activity: Activity[];
   headline: { id: string; text: string } | null;
   seasonOver: boolean;
@@ -50,6 +51,13 @@ export function Hub({
               <div className="banner">👑 {MESSAGES.firstPlace} You are in first place.</div>
               <Confetti id={`lead-${me.balance}`} />
             </>
+          )}
+          {holiday && (
+            <div className="holiday card card-gold center stack">
+              <strong className="holiday-title">{holiday.label}</strong>
+              <span className="small muted">No bets, no bailouts this week. The markets reopen before the next watch night.</span>
+              <Countdown target={holiday.back_at} serverNow={now} size="sm" done="WE'RE BACK" />
+            </div>
           )}
           {notices.map((n, i) => <div key={i} className={`notice ${n.tone}`}>{n.text}</div>)}
 

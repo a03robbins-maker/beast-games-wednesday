@@ -117,6 +117,7 @@ export const MESSAGES = {
   cancelled: "Bet cancelled. The markets pretend this never happened.",
   sent: "Transfer successful. Your generosity will undoubtedly transform their financial future.",
   published: "Results published. Fortunes have changed hands.",
+  fraud: "Investigation opened. The feed has been notified.",
   round: "Round saved. The markets await.",
   practice: "Practice round finished. No real Beast Bucks were harmed.",
   removed: "Member removed. Security has escorted them from the building.",

@@ -4,7 +4,7 @@ import { formatEpisodes } from "@/lib/economy";
 import { formatDateTime, toLocalInput } from "@/lib/format";
 import type { Question, Round, WatchEvent } from "@/lib/types";
 import { SubmitButton } from "@/components/Buttons";
-import { closeNow, deleteRound, openNow, saveRound, sendReminder, setPaused, settlePractice, voidRound } from "../economy-actions";
+import { closeNow, deleteRound, openNow, postSpoilerFraud, saveRound, sendReminder, setPaused, settlePractice, voidRound } from "../economy-actions";
 import { emailConfigured } from "@/lib/email";
 import { nonBettors } from "@/lib/reminders";
 
@@ -53,6 +53,7 @@ export default async function AdminRounds() {
     supabase.from("predictions").select("question_id, outcome"),
     supabase.from("contestants").select("id, number, name"),
   ]);
+  const { data: members } = await supabase.from("profiles").select("id, display_name, email").is("removed_at", null).order("display_name");
   const openIds = rounds.filter((r) => r.status === "open").map((r) => r.id);
   const waiting = new Map(await Promise.all(openIds.map(async (id) => [id, (await nonBettors(supabase, id)).length] as const)));
   const canEmail = emailConfigured();
@@ -180,6 +181,18 @@ export default async function AdminRounds() {
           </section>
         );
       })}
+
+      <form action={postSpoilerFraud} className="card stack">
+        <h2>🚨 Spoiler fraud</h2>
+        <p className="small muted" style={{ margin: 0 }}>Caught someone watching ahead? Posts &ldquo;🚨 SPOILER FRAUD INVESTIGATION OPENED.&rdquo; to the feed.</p>
+        <div className="row">
+          <select name="user_id" defaultValue="" style={{ flex: 1 }}>
+            <option value="">Nobody named (just a warning)</option>
+            {(members ?? []).map((m) => <option key={m.id} value={m.id}>{m.display_name || m.email.split("@")[0]}</option>)}
+          </select>
+          <SubmitButton className="danger" confirm="Post a spoiler fraud alert to the feed?">Open investigation</SubmitButton>
+        </div>
+      </form>
 
       <section className="card stack">
         <h2>Create a round</h2>

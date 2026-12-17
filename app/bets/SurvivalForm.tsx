@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { SubmitButton } from "@/components/Buttons";
+import { NoSpoilers } from "@/components/NoSpoilers";
 import { contestantLabel } from "@/components/ContestantFace";
 import type { Contestant } from "@/lib/types";
 import { placeSurvival } from "./actions";
@@ -62,6 +63,7 @@ export function SurvivalForm({ roundId, contestants, steps, room, balance, pract
       {chosen && wager && (
         <Payout wager={wager} balance={balance} practice={practice} winLabel={`If ${chosen.name} survives`} loseLabel="If eliminated" />
       )}
+      <NoSpoilers />
       <SubmitButton disabled={!pick || !wager} pending="Consulting the markets…" className="full btn-gold">
         {chosen && wager ? `Bet ${wager} BB that ${chosen.name} survives` : "Pick a contestant and a wager"}
       </SubmitButton>

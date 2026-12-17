@@ -109,10 +109,11 @@ export async function settlePractice(formData: FormData) {
 export async function openNow(formData: FormData) {
   const { supabase } = await requireAdmin();
   const id = String(formData.get("id"));
-  const { data: r } = await supabase.from("betting_rounds").select("closes_at").eq("id", id).single();
+  const { data: r } = await supabase.from("betting_rounds").select("opens_at, closes_at").eq("id", id).single();
   const now = new Date().toISOString();
   const { error } = await supabase.from("betting_rounds").update({
-    opens_at: now,
+    // Already open? Keep the real opening time (pressing it twice used to rewrite it).
+    opens_at: r?.opens_at && r.opens_at <= now ? r.opens_at : now,
     paused: false,
     closes_at: r?.closes_at && r.closes_at > now ? r.closes_at : null,
   }).eq("id", id);
@@ -337,4 +338,21 @@ export async function setNoEliminations(formData: FormData) {
   const back = `/admin/results?reveal=1&through=${Math.trunc(Number(formData.get("through"))) || episode}`;
   const { error } = await supabase.rpc("set_no_eliminations", { p_episode: episode, p_on: on });
   done(back, error);
+}
+
+export async function postSpoilerFraud(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const who = text(formData, "user_id");
+  const { error } = await supabase.rpc("post_spoiler_fraud", { p_user: who ?? null });
+  done("/admin/rounds", error, "fraud");
+}
+
+export async function saveBreak(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const v = (k: string) => { const x = text(formData, k); return x ? fromLocalInput(x) : null; };
+  const { error } = await supabase.from("season_settings").update({
+    break_label: text(formData, "break_label"), break_starts_at: v("break_starts_at"),
+    break_ends_at: v("break_ends_at"), break_back_at: v("break_back_at"), updated_at: new Date().toISOString(),
+  }).eq("id", 1);
+  done("/admin/season", error);
 }

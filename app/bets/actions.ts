@@ -22,6 +22,7 @@ export async function placeBet(formData: FormData) {
     p_question: q,
     p_option: Number(formData.get("option")),
     p_wager: Number(formData.get("wager")),
+    p_no_spoilers: formData.get("no_spoilers") === "yes",
   });
   back(error, "prediction", `#q-${q}`);
 }
@@ -39,6 +40,7 @@ export async function placeSurvival(formData: FormData) {
     p_round: String(formData.get("round_id") ?? ""),
     p_contestant: String(formData.get("contestant_id") ?? ""),
     p_wager: Number(formData.get("wager")),
+    p_no_spoilers: formData.get("no_spoilers") === "yes",
   });
   back(error, "survival", "#survival");
 }
