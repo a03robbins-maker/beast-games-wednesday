@@ -4,7 +4,7 @@ import type { Contestant } from "@/lib/types";
 import { SubmitButton } from "@/components/Buttons";
 import { PhotoUpload } from "@/components/PhotoUpload";
 import { saveContestantPhoto } from "../actions";
-import { deleteContestant, importContestants, importPlayerNames, saveContestant } from "../economy-actions";
+import { deleteContestant, importContestants, importNamesFromTracker, importPlayerNames, saveContestant } from "../economy-actions";
 
 export default async function AdminContestants() {
   const { supabase } = await requireAdmin();
@@ -43,6 +43,10 @@ export default async function AdminContestants() {
           One per line: <code>Country | Player name</code>. Matched by country. Only the name is saved (numbers, IDs and results are never
           touched) and marked <span className="badge">unverified</span> until you edit it yourself. Leave out anyone you don&apos;t know.
         </p>
+        <form action={importNamesFromTracker} className="row" style={{ gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+          <SubmitButton pending="Reading the tracker…">🔎 Fill names from the tracker</SubmitButton>
+          <span className="small muted">Names only, never who&apos;s still in. Names you typed yourself are kept.</span>
+        </form>
         <form action={importPlayerNames} className="stack">
           <textarea name="names" className="mono" rows={6} required placeholder={"Malta | Jane Doe\nUnited States | John Smith"} />
           <div><SubmitButton pending="Saving…">Save player names</SubmitButton></div>

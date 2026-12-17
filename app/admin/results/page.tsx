@@ -7,6 +7,7 @@ import { roundAccepting } from "@/lib/data";
 import { SubmitButton } from "@/components/Buttons";
 import { approveResults, reinstateContestant, setExitReason, setNoEliminations, setWinner, stageResults, voidBet, voidGoingHome } from "../economy-actions";
 import { EliminationPicker } from "./EliminationPicker";
+import { TrackerPanel } from "./TrackerPanel";
 
 type Preview = {
   eliminated: { id: string; number: number | null; name: string; eliminated_episode: number }[];
@@ -17,8 +18,8 @@ type Preview = {
   winner: { id: string; name: string } | null;
 };
 
-export default async function AdminResults({ searchParams }: { searchParams: Promise<{ reveal?: string; through?: string }> }) {
-  const { reveal, through: t } = await searchParams;
+export default async function AdminResults({ searchParams }: { searchParams: Promise<{ reveal?: string; through?: string; tracker?: string }> }) {
+  const { reveal, through: t, tracker } = await searchParams;
   const { supabase } = await requireAdmin();
   const settings = await getSettings(supabase);
   const published = settings.published_through ?? 0;
@@ -52,6 +53,7 @@ export default async function AdminResults({ searchParams }: { searchParams: Pro
           <p style={{ margin: 0 }}>You&apos;ve watched through <strong>Episode {watched || "—"}</strong> and it&apos;s all published. Nothing to enter.</p>
           <p className="muted small" style={{ margin: 0 }}>After your next watch night, change &ldquo;We&apos;ve watched through&rdquo; at the top of this page, then come back here.</p>
         </section>
+        <TrackerPanel supabase={supabase} open={tracker === "1"} published={published} watched={watched} />
       </div>
     );
   }
@@ -92,6 +94,7 @@ export default async function AdminResults({ searchParams }: { searchParams: Pro
   return (
     <div className="stack" style={{ gap: 20 }}>
       <h1>Results <span className="badge bad">Spoilers</span></h1>
+      <TrackerPanel supabase={supabase} open={tracker === "1"} published={published} watched={watched} />
 
       <section className="card stack">
         <h2>1 · Enter eliminations (private)</h2>

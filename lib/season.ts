@@ -118,6 +118,8 @@ export const MESSAGES = {
   cancelled: "Bet cancelled. The markets pretend this never happened.",
   sent: "Transfer successful. Your generosity will undoubtedly transform their financial future.",
   watchedThrough: "Got it. Everything is now based on the episodes you've watched.",
+  trackerStaged: "Staged from the tracker as drafts. Check them against what you saw before approving.",
+  namesImported: "Player names filled in from the tracker (marked unverified).",
   notesSaved: "Notes filed with the newsroom. Regenerate the edition to use them.",
   creditDrop: "📉 Transfer sent, and your BeastCredit rating just dropped. Generosity is not a financial strategy.",
   published: "Results published. Fortunes have changed hands.",

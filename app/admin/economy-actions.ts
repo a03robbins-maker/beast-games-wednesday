@@ -8,6 +8,8 @@ import { formatDateTime, fromLocalInput } from "@/lib/format";
 import { emailConfigured, escapeHtml, sendEmail } from "@/lib/email";
 import { nonBettors } from "@/lib/reminders";
 import { draftEdition } from "@/lib/journal";
+import { readTracker, TRACKER_NAME } from "@/lib/tracker";
+import { compareTracker, countryKey } from "@/lib/tracker-parse";
 import type { Contestant, Round } from "@/lib/types";
 
 // Commissioner actions for the Beast Bucks economy. Every action re-checks
@@ -317,6 +319,58 @@ export async function saveJournal(formData: FormData) {
     headline: headline.slice(0, 200), body: body.slice(0, 20000), updated_at: new Date().toISOString(),
   }).eq("id", String(formData.get("id")));
   done("/admin/journal", error);
+}
+
+// ── Tracker auto-fill ────────────────────────────────────────
+/** Stage (as drafts) the eliminations the tracker lists for episodes you've
+ *  watched but not published. Never approves anything. */
+export async function stageFromTracker() {
+  const { supabase } = await requireAdmin();
+  const back = "/admin/results?reveal=1&tracker=1";
+  const { data: st } = await supabase.from("season_settings").select("watched_through, published_through").eq("id", 1)
+    .maybeSingle<{ watched_through: number; published_through: number }>();
+  const published = st?.published_through ?? 0;
+  const watched = Math.max(st?.watched_through ?? 0, published);
+  if (watched <= published) done(back, { message: "Nothing to fill: bump \"We've watched through\" first." });
+  let rows;
+  try { rows = await readTracker(watched); } catch (e) { done(back, { message: e instanceof Error ? e.message : "Couldn't read the tracker." }); }
+  const [{ data: cs }, { data: staged }, { data: flags }] = await Promise.all([
+    supabase.from("contestants").select("id, name, country, status, eliminated_episode"),
+    supabase.from("contestant_results").select("contestant_id, eliminated_episode"),
+    supabase.from("episode_flags").select("episode, no_eliminations"),
+  ]);
+  const cmp = compareTracker(rows, cs ?? [], staged ?? [], (flags ?? []).filter((f) => f.no_eliminations).map((f) => f.episode), published, watched);
+  if (!cmp.toStage.length) done(back, { message: "The tracker has nothing new to stage for the episodes you've watched." });
+  const now = new Date().toISOString();
+  const { error } = await supabase.from("contestant_results").upsert(cmp.toStage.map((x) => ({
+    contestant_id: x.id, eliminated_episode: x.ep, source: `${TRACKER_NAME} (check it)`, updated_at: now,
+  })), { onConflict: "contestant_id" });
+  done(back, error, "trackerStaged");
+}
+
+/** Player names only (never statuses) from the tracker, marked unverified.
+ *  Names you typed yourself are never overwritten. */
+export async function importNamesFromTracker() {
+  const { supabase } = await requireAdmin();
+  let rows;
+  try { rows = await readTracker(0); } catch (e) { done("/admin/contestants", { message: e instanceof Error ? e.message : "Couldn't read the tracker." }); }
+  const { data: cs } = await supabase.from("contestants").select("id, name, country, player_name, name_source")
+    .returns<{ id: string; name: string; country: string | null; player_name: string | null; name_source: string | null }[]>();
+  const byKey = new Map<string, (typeof cs & object)[number]>();
+  for (const c of cs ?? []) { byKey.set(countryKey(c.name), c); if (c.country) byKey.set(countryKey(c.country), c); }
+  const unmatched: string[] = [];
+  let n = 0;
+  for (const r of rows) {
+    const c = byKey.get(countryKey(r.nation));
+    const player = r.player.replace(/\s+/g, " ").trim();
+    if (!c) { unmatched.push(r.nation); continue; }
+    if (!player || /^(tba|tbc|unknown|-)$/i.test(player) || c.name_source === "admin" || c.player_name === player) continue;
+    const { error } = await supabase.from("contestants").update({ player_name: player.slice(0, 80), name_source: "unverified" }).eq("id", c.id);
+    if (error) done("/admin/contestants", error);
+    n++;
+  }
+  done("/admin/contestants", unmatched.length
+    ? { message: `Filled ${n} names. The tracker has nations the app doesn't: ${unmatched.join(", ")}.` } : null, "namesImported");
 }
 
 /** "We've watched through Episode N" — the spoiler line for everything. */
