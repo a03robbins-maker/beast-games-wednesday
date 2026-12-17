@@ -3,6 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getProfiles } from "@/lib/data";
 import { formatEpisodes, ratingDelta, type RatingCode } from "@/lib/economy";
+import { mergeEdition } from "@/lib/journal-merge";
 import type { Contestant, Prediction, Question, Round, SurvivalBet } from "@/lib/types";
 
 // The Beast Street Journal. Numbers come from the database (published data
@@ -169,9 +170,12 @@ export async function aiEdition(s: JournalStats) {
 /** Draft (or redraft) the edition for a settled round. Never throws. */
 export async function draftEdition(supabase: SupabaseClient, roundId: string, opts: { overwrite: boolean }) {
   try {
-    const { data: existing } = await supabase.from("journal_editions").select("id, status").eq("round_id", roundId).maybeSingle();
-    if (existing && !opts.overwrite) return { ok: true as const, note: "already drafted" };
-    if (existing?.status === "published" && opts.overwrite) {
+    const { data: existing } = await supabase.from("journal_editions").select("id, status, source, headline, body")
+      .eq("round_id", roundId).maybeSingle<{ id: string; status: string; source: string; headline: string; body: string }>();
+    // A hand-written edition is never overwritten: the recap is merged in below it.
+    const manual = existing?.source === "manual";
+    if (existing && !opts.overwrite && !manual) return { ok: true as const, note: "already drafted" };
+    if (existing?.status === "published" && opts.overwrite && !manual) {
       return { ok: false as const, note: "Unpublish this edition before regenerating it." };
     }
     const stats = await buildStats(supabase, roundId);
@@ -185,6 +189,13 @@ export async function draftEdition(supabase: SupabaseClient, roundId: string, op
       note = "Written by AI.";
     } catch (e) {
       console.error("Beast Street Journal AI failed; using the template edition.", e instanceof Error ? e.message : e);
+    }
+    if (existing && manual) {
+      const { error } = await supabase.from("journal_editions").update({
+        body: mergeEdition(existing.body, edition.headline, edition.body), stats, updated_at: new Date().toISOString(),
+      }).eq("id", existing.id);
+      if (error) return { ok: false as const, note: error.message };
+      return { ok: true as const, note: `${note} Added below your hand-written edition.` };
     }
     const row = { round_id: roundId, ...edition, source, stats, status: "draft", updated_at: new Date().toISOString() };
     const { error } = existing

@@ -131,8 +131,8 @@ export function Hub({
             <ul className="feed">
               {activity.map((a) => (
                 <li key={a.id}>
-                  <span aria-hidden="true">{ICON[a.kind] ?? "📣"}</span>
-                  <span>{a.body} <span className="when">· {formatShortDate(a.created_at)}</span></span>
+                  <span aria-hidden="true">{/^\p{Extended_Pictographic}/u.test(a.body) ? "" : ICON[a.kind] ?? "📣"}</span>
+                  <span style={{ whiteSpace: "pre-line" }}>{a.body} <span className="when">· {formatShortDate(a.created_at)}</span></span>
                 </li>
               ))}
             </ul>

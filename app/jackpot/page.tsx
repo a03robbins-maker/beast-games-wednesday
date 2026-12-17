@@ -45,7 +45,7 @@ export default async function JackpotPage() {
           <div className="ticket-body">
             <div className="contestant" style={{ maxWidth: 140 }}><ContestantFace c={mine} /></div>
             <div className="stack" style={{ gap: 4 }}>
-              <strong style={{ fontSize: "1.3rem" }}>{contestantLabel(mine)}</strong>
+              <strong style={{ fontSize: "1.3rem" }}>{contestantLabel(mine)}</strong>{mine.player_name && <span className="player-name">{mine.player_name}</span>}
               <span className="big-num metal">{bb(ticket.jackpot)}</span>
               <span className="small muted">Locked {formatDateTime(ticket.created_at)}</span>
               <span className={`badge ${won ? "gold" : lost ? "bad" : "good"}`}>

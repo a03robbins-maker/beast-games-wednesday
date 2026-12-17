@@ -27,3 +27,8 @@ export function contestantLabel(c: Pick<Contestant, "number" | "name" | "country
   const f = flag(c.country_code);
   return `${c.number !== null ? `#${c.number} ` : ""}${c.name}${f ? ` ${f}` : ""}`;
 }
+
+/** "#12 Malta 🇲🇹 · Joe Bloggs" for one-line text (lists, tables, feed). */
+export function contestantLine(c: Pick<Contestant, "number" | "name" | "country_code" | "player_name">) {
+  return contestantLabel(c) + (c.player_name ? ` · ${c.player_name}` : "");
+}

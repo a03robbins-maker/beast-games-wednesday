@@ -29,6 +29,12 @@ function RoundForm({ r, events, suggestion }: { r?: Round; events: WatchEvent[];
         <label className="row" style={{ gap: 8, alignItems: "center" }}>
           <input type="checkbox" name="survival_enabled" defaultChecked={r?.survival_enabled ?? true} style={{ width: "auto" }} /> Survival bets
         </label>
+        {!r?.practice && (
+          <label className="row" style={{ gap: 8, alignItems: "flex-start", flexWrap: "nowrap" }}>
+            <input type="checkbox" name="is_finale" defaultChecked={r?.is_finale ?? false} style={{ width: "auto", marginTop: 4 }} />
+            <span>🏆 Finale round: approving it reveals every Mega Jackpot pick.</span>
+          </label>
+        )}
         {!r && (
           <label className="row" style={{ gap: 8, alignItems: "flex-start", flexWrap: "nowrap" }}>
             <input type="checkbox" name="practice" style={{ width: "auto", marginTop: 4 }} />

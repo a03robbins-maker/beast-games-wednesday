@@ -5,7 +5,7 @@ import { contestantLabel } from "@/components/ContestantFace";
 import type { Contestant, Question, Round, StagedResult } from "@/lib/types";
 import { roundAccepting } from "@/lib/data";
 import { SubmitButton } from "@/components/Buttons";
-import { approveResults, reinstateContestant, setNoEliminations, setWinner, stageResults, voidBet } from "../economy-actions";
+import { approveResults, reinstateContestant, setExitReason, setNoEliminations, setWinner, stageResults, voidBet, voidGoingHome } from "../economy-actions";
 import { EliminationPicker } from "./EliminationPicker";
 
 type Preview = {
@@ -13,6 +13,7 @@ type Preview = {
   rounds: { id: string; name: string }[];
   bets: { id: string; wager: number; player: string; contestant: string; round: string; outcome: "won" | "lost" | "void" }[];
   tickets: { player: string; contestant: string; jackpot: number }[];
+  going_home?: { id: string; round: string; player: string; contestant: string; wager: number; outcome: "won" | "lost" | "void"; payout: number }[];
   winner: { id: string; name: string } | null;
 };
 
@@ -100,7 +101,7 @@ export default async function AdminResults({ searchParams }: { searchParams: Pro
         </details>
         {(staged ?? []).some((s) => s.eliminated_episode) && (
           <table className="admin-table">
-            <thead><tr><th>Contestant</th><th>Ep.</th><th>Status</th></tr></thead>
+            <thead><tr><th>Contestant</th><th>Ep.</th><th>How</th><th>Status</th></tr></thead>
             <tbody>
               {(staged ?? []).filter((s) => s.eliminated_episode).sort((a, b) => a.eliminated_episode! - b.eliminated_episode!).map((s) => {
                 const c = contestants.find((x) => x.id === s.contestant_id);
@@ -108,6 +109,19 @@ export default async function AdminResults({ searchParams }: { searchParams: Pro
                   <tr key={s.contestant_id}>
                     <td>{label(s.contestant_id)}</td>
                     <td>{s.eliminated_episode}</td>
+                    <td>
+                      {c?.status === "eliminated" ? (s.exit_reason ?? "eliminated") : (
+                        <form action={setExitReason} className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
+                          <input type="hidden" name="contestant_id" value={s.contestant_id} />
+                          <select name="exit_reason" defaultValue={s.exit_reason ?? "eliminated"} aria-label="How they left" style={{ minWidth: 0 }}>
+                            <option value="eliminated">Eliminated</option>
+                            <option value="quit">Quit (counts as out)</option>
+                            <option value="medical">Medical / production (voids Going Home)</option>
+                          </select>
+                          <SubmitButton className="link">Save</SubmitButton>
+                        </form>
+                      )}
+                    </td>
                     <td>{c?.status === "eliminated" ? "Published" : <span className="badge">Staged</span>}</td>
                   </tr>
                 );
@@ -168,6 +182,28 @@ export default async function AdminResults({ searchParams }: { searchParams: Pro
                 </tbody>
               </table>
             )}
+            {(p.going_home ?? []).length > 0 && (() => {
+              const gh = p.going_home!;
+              const pot = gh.reduce((n, b) => n + b.wager, 0);
+              return (
+                <>
+                  <div><strong>Going Home 💀 ({gh.length}):</strong> pool {pot.toLocaleString("en-US")} BB · {gh.filter((b) => b.outcome === "won").length} winning, {gh.filter((b) => b.outcome === "lost").length} losing, {gh.filter((b) => b.outcome === "void").length} refunded</div>
+                  <table className="admin-table">
+                    <thead><tr><th>Player</th><th>Going Home bet</th><th>Result</th><th /></tr></thead>
+                    <tbody>
+                      {gh.map((b) => (
+                        <tr key={b.id}>
+                          <td>{b.player}</td>
+                          <td>{b.wager} on {b.contestant}</td>
+                          <td className={b.outcome === "won" ? "up" : b.outcome === "lost" ? "down" : "muted"}>{b.outcome === "won" ? `+${b.payout}` : b.outcome === "lost" ? `−${b.wager}` : "refund"}</td>
+                          <td><form action={voidGoingHome}><input type="hidden" name="id" value={b.id} /><SubmitButton className="link" confirm="Refund this bet?">Void</SubmitButton></form></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </>
+              );
+            })()}
             <div><strong>Jackpot tickets collapsing:</strong> {p.tickets.map((x) => `${x.player} (${x.contestant}, ${x.jackpot.toLocaleString("en-US")})`).join(", ") || "none"}</div>
           </div>
         )}

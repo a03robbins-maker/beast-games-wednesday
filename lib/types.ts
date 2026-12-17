@@ -76,6 +76,20 @@ export type Contestant = {
   finish_position?: number | null;
   source?: string | null;
   updated_at?: string;
+  player_name?: string | null;
+  name_source?: "unverified" | "admin" | null;
+  exit_reason?: "eliminated" | "quit" | "medical" | null;
+};
+
+export type GoingHomeBet = {
+  id: string;
+  round_id: string;
+  user_id: string;
+  contestant_id: string;
+  wager: number;
+  outcome: "won" | "lost" | "void" | null;
+  payout: number | null;
+  created_at: string;
 };
 
 export type Question = {
@@ -105,7 +119,7 @@ export type LedgerRow = {
   id: number;
   user_id: string;
   amount: number;
-  kind: "start" | "prediction" | "champion" | "bailout" | "adjustment" | "survival" | "jackpot" | "transfer" | "attendance" | "snacks";
+  kind: "start" | "prediction" | "champion" | "bailout" | "adjustment" | "survival" | "jackpot" | "transfer" | "attendance" | "snacks" | "going_home";
   ref: string;
   note: string | null;
   created_by: string | null;
@@ -124,6 +138,7 @@ export type Round = {
   paused: boolean;
   survival_enabled: boolean;
   practice?: boolean;
+  is_finale?: boolean;
   reminded_at?: string | null;
   practice_out?: string[] | null;
   allowance_pct: number;
@@ -174,4 +189,5 @@ export type StagedResult = {
   is_winner: boolean;
   source: string | null;
   updated_at: string;
+  exit_reason?: "eliminated" | "quit" | "medical";
 };

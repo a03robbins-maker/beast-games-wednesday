@@ -12,7 +12,7 @@ export function Picker({ contestants, jackpot, title }: { contestants: Contestan
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase().replace(/^#/, "");
     return q
-      ? contestants.filter((c) => c.name.toLowerCase().includes(q) || String(c.number ?? "").startsWith(q) || (c.country ?? "").toLowerCase().includes(q))
+      ? contestants.filter((c) => c.name.toLowerCase().includes(q) || (c.player_name ?? "").toLowerCase().includes(q) || String(c.number ?? "").startsWith(q) || (c.country ?? "").toLowerCase().includes(q))
       : contestants;
   }, [query, contestants]);
   const pick = contestants.find((c) => c.id === selected);
@@ -29,6 +29,7 @@ export function Picker({ contestants, jackpot, title }: { contestants: Contestan
             <ContestantFace c={c} />
             <span>{c.name}</span>
             {c.country && <span className="small muted">{c.country}</span>}
+            {c.player_name && <span className="player-name">{c.player_name}</span>}
           </button>
         ))}
       </div>

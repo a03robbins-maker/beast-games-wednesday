@@ -4,14 +4,14 @@ import { currentRound, getEvents, getMyRound, getRounds, getSettings, getWallet,
 import { bailoutMessage, formatEpisodes, wagerSteps } from "@/lib/economy";
 import { formatDateTime, formatShortDate } from "@/lib/format";
 import { MESSAGES } from "@/lib/season";
-import type { Contestant, LedgerRow, Prediction, Question, Round, SurvivalBet } from "@/lib/types";
+import type { Contestant, GoingHomeBet, LedgerRow, Prediction, Question, Round, SurvivalBet } from "@/lib/types";
 import { BBHelp } from "@/components/BB";
 import { SubmitButton } from "@/components/Buttons";
-import { contestantLabel, isOut } from "@/components/ContestantFace";
+import { contestantLabel, contestantLine, isOut } from "@/components/ContestantFace";
 import { Countdown } from "@/components/Countdown";
 import { BetForm } from "./BetForm";
 import { SurvivalForm } from "./SurvivalForm";
-import { cancelSurvival, withdrawBet } from "./actions";
+import { cancelGoingHome, cancelSurvival, withdrawBet } from "./actions";
 
 export const metadata = { title: "Place your bets" };
 export const dynamic = "force-dynamic";
@@ -27,11 +27,13 @@ const KIND_LABEL: Record<LedgerRow["kind"], string> = {
   transfer: "BeastPay",
   attendance: "Attendance bonus",
   snacks: "Snack bonus",
+  going_home: "Going Home 💀 settled",
 };
 
 export default async function BetsPage() {
   const { supabase, user } = await requireUser("/bets");
   const now = Date.now();
+  await supabase.rpc("sweep_round_locks");   // reveal picks + hedge alerts for rounds that just locked
   const rounds = await getRounds(supabase);
   const round = currentRound(rounds, now);
   // my_round also takes the round's opening snapshot (bailout + allowance).
@@ -46,8 +48,15 @@ export default async function BetsPage() {
     supabase.from("contestants").select("*").order("number", { nullsFirst: false }).order("name").returns<Contestant[]>(),
     supabase.from("ledger").select("*").eq("user_id", user.id).order("created_at", { ascending: false }).limit(40).returns<LedgerRow[]>(),
   ]);
+  const [{ data: ghs }, { data: pot }] = await Promise.all([
+    supabase.from("going_home_bets").select("*").returns<GoingHomeBet[]>(),
+    round ? supabase.rpc("going_home_pot", { p_round: round.id }) : Promise.resolve({ data: 0 }),
+  ]);
+  const goingHome = ghs ?? [];
+  const potNow = Number(pot ?? 0);
+  const myHome = round ? goingHome.filter((b) => b.round_id === round.id && b.user_id === user.id && b.outcome !== "void") : [];
   const contestants = cs ?? [];
-  const cName = (id: string) => contestants.find((c) => c.id === id)?.name ?? "Unknown";
+  const cName = (id: string) => { const c = contestants.find((x) => x.id === id); return c ? contestantLine(c) : "Unknown"; };
   const questions = qs ?? [];
   const allPreds = preds ?? [];
   const mine = new Map(allPreds.filter((p) => p.user_id === user.id).map((p) => [p.question_id, p]));
@@ -167,7 +176,9 @@ export default async function BetsPage() {
             <div className="mybets">
               {myRoundBets.map((b) => (
                 <div key={b.id} className="mybet">
-                  <span><strong>{cName(b.contestant_id)}</strong> survives<br /><span className="small muted">{b.wager} BB to win {b.wager} BB</span></span>
+                  <span><strong>{cName(b.contestant_id)}</strong> survives
+                    {!accepting && myHome.some((g) => g.contestant_id === b.contestant_id) && <> <span className="badge bad">HEDGED</span></>}
+                    <br /><span className="small muted">{b.wager} BB to win {b.wager} BB</span></span>
                   {accepting ? (
                     <form action={cancelSurvival}>
                       <input type="hidden" name="round_id" value={round.id} />
@@ -189,6 +200,46 @@ export default async function BetsPage() {
             <p className="muted small" style={{ margin: 0 }}>You&apos;ve used your betting allowance for this round. Fiscal restraint, finally.</p>
           )}
           {!accepting && myRoundBets.length === 0 && <p className="muted small" style={{ margin: 0 }}>{MESSAGES.marketsClosed}</p>}
+        </section>
+      )}
+
+      {round && round.survival_enabled && (
+        <section className="card stack going-home" id="going-home">
+          <h2 style={{ margin: 0 }}>Going Home 💀 <span className="muted small">({myHome.length}/3)</span></h2>
+          <p className="small muted" style={{ margin: 0 }}>
+            Bet that a contestant gets eliminated {round.practice ? "in the practice round" : `in ${formatEpisodes(round.episodes).toLowerCase()}`}.
+            All Going Home bets form one pool: winners get their stake back plus a share of the losing stakes, in proportion to what they bet.
+            Nobody right? Everyone gets a refund. Quitting counts as going home; a medical exit refunds the bet.
+          </p>
+          <div className="row between small"><span>💰 Pool so far</span><strong>{potNow.toLocaleString("en-US")} BB</strong></div>
+          {myHome.length > 0 && (
+            <div className="mybets">
+              {myHome.map((b) => (
+                <div key={b.id} className="mybet">
+                  <span><strong>{cName(b.contestant_id)}</strong> goes home 💀
+                    {!accepting && myRoundBets.some((s) => s.contestant_id === b.contestant_id) && <> <span className="badge bad">HEDGED</span></>}
+                    <br /><span className="small muted">{b.wager} BB · win up to +{Math.max(0, potNow - b.wager).toLocaleString("en-US")} BB if only you called it</span></span>
+                  {accepting ? (
+                    <form action={cancelGoingHome}>
+                      <input type="hidden" name="round_id" value={round.id} />
+                      <input type="hidden" name="contestant_id" value={b.contestant_id} />
+                      <SubmitButton className="link" pending="Cancelling…">Cancel</SubmitButton>
+                    </form>
+                  ) : <span className="badge">🔒 Locked</span>}
+                </div>
+              ))}
+            </div>
+          )}
+          {accepting && myHome.length < 3 && room >= round.wager_min && (
+            <SurvivalForm mode="home" pot={potNow} roundId={round.id}
+              contestants={contestants.filter((c) => !isOut(c) && c.status !== "winner" && !myHome.some((b) => b.contestant_id === c.id))}
+              steps={wagerSteps(round.wager_min, round.wager_max, round.wager_step, round.wager_max)} room={room}
+              balance={wallet.balance} practice={!!round.practice} />
+          )}
+          {accepting && myHome.length < 3 && room < round.wager_min && (
+            <p className="muted small" style={{ margin: 0 }}>You&apos;ve used your betting allowance for this round.</p>
+          )}
+          {!accepting && myHome.length === 0 && <p className="muted small" style={{ margin: 0 }}>{MESSAGES.marketsClosed}</p>}
         </section>
       )}
 
@@ -243,9 +294,11 @@ export default async function BetsPage() {
       {past.length > 0 && <h2>Past rounds</h2>}
       {past.slice(0, 8).map((r) => {
         const mineHere = survival.filter((b) => b.round_id === r.id && b.user_id === user.id);
+        const homeHere = goingHome.filter((b) => b.round_id === r.id && b.user_id === user.id);
         const props = questions.filter((q) => q.round_id === r.id && q.status !== "open");
         const net = mineHere.reduce((n, b) => n + (b.outcome === "won" ? b.wager : b.outcome === "lost" ? -b.wager : 0), 0)
-          + props.reduce((n, q) => { const p = mine.get(q.id); return n + (p?.outcome === "won" ? p.wager : p?.outcome === "lost" ? -p.wager : 0); }, 0);
+          + props.reduce((n, q) => { const p = mine.get(q.id); return n + (p?.outcome === "won" ? p.wager : p?.outcome === "lost" ? -p.wager : 0); }, 0)
+          + homeHere.reduce((n, b) => n + (b.payout ?? 0), 0);
         return (
           <details key={r.id} className="card">
             <summary className="row between" style={{ cursor: "pointer" }}>
@@ -254,7 +307,15 @@ export default async function BetsPage() {
                 : <span className={`badge ${status(r).tone}`}>{status(r).label}</span>}
             </summary>
             <div className="stack" style={{ marginTop: 10 }}>
-              {mineHere.length === 0 && props.every((q) => !mine.get(q.id)) && <span className="muted small">You sat this round out.</span>}
+              {mineHere.length === 0 && homeHere.length === 0 && props.every((q) => !mine.get(q.id)) && <span className="muted small">You sat this round out.</span>}
+              {homeHere.map((b) => (
+                <div key={b.id} className="row between small">
+                  <span>{cName(b.contestant_id)} goes home 💀 · {b.wager} BB</span>
+                  <span className={b.outcome === "won" ? "up" : b.outcome === "lost" ? "down" : "muted"}>
+                    {b.outcome === "won" ? `+${b.payout ?? 0}` : b.outcome === "lost" ? `−${b.wager}` : b.outcome === "void" ? "refunded" : "pending"}
+                  </span>
+                </div>
+              ))}
               {mineHere.map((b) => (
                 <div key={b.id} className="row between small">
                   <span>{cName(b.contestant_id)} survives · {b.wager} BB</span>

@@ -23,6 +23,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
     return <Arena next={next} faces={(faces ?? []) as string[]} trailerId={youtubeId(settings.trailer_url)} now={now} />;
   }
 
+  await supabase.rpc("sweep_round_locks");   // picks + hedge alerts for rounds that just locked
   const rounds = await getRounds(supabase);
   await touchOpenRounds(supabase, rounds, now);
   const round = currentRound(rounds, now);

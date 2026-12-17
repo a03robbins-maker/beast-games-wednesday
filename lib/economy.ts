@@ -182,7 +182,7 @@ export function formatEpisodes(eps: number[]) {
 export type LedgerEntry = { user_id: string; amount: number; kind: string; round_id: string | null; created_at: string };
 export type Player = { id: string; name: string; avatar_url: string | null; joined_at: string };
 export type Snapshot = { batch: number; user_id: string; balance: number; rating: string };
-export type BoardTicket = { user_id: string; jackpot: number; title: string; tier: number; status: string; contestant: string | null; created_at: string };
+export type BoardTicket = { user_id: string; jackpot: number; title: string; tier: number; status: string | null; contestant: string | null; created_at: string };
 
 const BETTING = new Set(["prediction", "survival"]);
 
@@ -259,6 +259,8 @@ export function ticketLabel(t: BoardTicket | null) {
   if (!t) return { text: "No ticket", tone: "muted" as const };
   if (t.status === "winner") return { text: `WON ${t.jackpot.toLocaleString("en-US")}`, tone: "gold" as const };
   if (t.status === "eliminated") return { text: "Collapsed", tone: "bad" as const };
+  // Someone else's ticket before the finale: amount only, pick and status sealed.
+  if (t.status === null) return { text: `${t.jackpot.toLocaleString("en-US")} 🔒 sealed`, tone: "muted" as const };
   return { text: `${t.jackpot.toLocaleString("en-US")} alive`, tone: "good" as const };
 }
 

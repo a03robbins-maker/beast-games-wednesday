@@ -4,7 +4,7 @@ import type { Contestant } from "@/lib/types";
 import { SubmitButton } from "@/components/Buttons";
 import { PhotoUpload } from "@/components/PhotoUpload";
 import { saveContestantPhoto } from "../actions";
-import { deleteContestant, importContestants, saveContestant } from "../economy-actions";
+import { deleteContestant, importContestants, importPlayerNames, saveContestant } from "../economy-actions";
 
 export default async function AdminContestants() {
   const { supabase } = await requireAdmin();
@@ -14,6 +14,7 @@ export default async function AdminContestants() {
   ]);
   const contestants = cs ?? [];
   const active = contestants.filter((c) => c.status !== "eliminated").length;
+  const missing = contestants.filter((c) => !c.player_name);
 
   return (
     <div className="stack" style={{ gap: 20 }}>
@@ -37,6 +38,24 @@ export default async function AdminContestants() {
       </section>
 
       <section className="card stack">
+        <h2>Player names ({contestants.length - missing.length}/{contestants.length})</h2>
+        <p className="small muted" style={{ margin: 0 }}>
+          One per line: <code>Country | Player name</code>. Matched by country. Only the name is saved (numbers, IDs and results are never
+          touched) and marked <span className="badge">unverified</span> until you edit it yourself. Leave out anyone you don&apos;t know.
+        </p>
+        <form action={importPlayerNames} className="stack">
+          <textarea name="names" className="mono" rows={6} required placeholder={"Malta | Jane Doe\nUnited States | John Smith"} />
+          <div><SubmitButton pending="Saving…">Save player names</SubmitButton></div>
+        </form>
+        {missing.length > 0 && (
+          <details>
+            <summary className="small muted">Still missing ({missing.length})</summary>
+            <p className="small" style={{ margin: "6px 0 0" }}>{missing.map((c) => c.country || c.name).join(", ")}</p>
+          </details>
+        )}
+      </section>
+
+      <section className="card stack">
         <h2>Add one</h2>
         <form action={saveContestant} className="row" style={{ flexWrap: "wrap" }}>
           <label style={{ width: 90 }}>No.<input name="number" type="number" min={1} max={9999} /></label>
@@ -55,6 +74,7 @@ export default async function AdminContestants() {
               <td>{c.number ?? "—"}</td>
               <td>
                 {flag(c.country_code)} <strong>{c.name}</strong>
+                {c.player_name && <div className="small player-name">{c.player_name}{c.name_source === "unverified" && <> <span className="badge">unverified</span></>}</div>}
                 <div className="small muted">{c.country ?? ""}{c.source ? ` · ${c.source}` : ""}</div>
               </td>
               <td>{c.status === "eliminated" ? `Out (ep ${c.eliminated_episode ?? "?"})` : c.status === "winner" ? "👑 Winner" : "Active"}</td>
@@ -68,6 +88,7 @@ export default async function AdminContestants() {
                     <label>Name<input name="name" defaultValue={c.name} required maxLength={80} /></label>
                     <label>Country<input name="country" defaultValue={c.country ?? ""} maxLength={60} /></label>
                     <label>CC<input name="country_code" defaultValue={c.country_code ?? ""} maxLength={2} /></label>
+                    <label>Player name<input name="player_name" defaultValue={c.player_name ?? ""} maxLength={80} /></label>
                     <SubmitButton className="secondary">Save</SubmitButton>
                   </form>
                   <PhotoUpload folder="contestants" save={saveContestantPhoto.bind(null, c.id)} label={c.photo_url ? "Replace photo" : "Add photo"} />

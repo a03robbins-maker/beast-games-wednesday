@@ -53,3 +53,23 @@ export async function cancelSurvival(formData: FormData) {
   });
   back(error, "cancelled", "#survival");
 }
+
+export async function placeGoingHome(formData: FormData) {
+  const { supabase } = await requireUser("/bets");
+  const { error } = await supabase.rpc("place_going_home", {
+    p_round: String(formData.get("round_id") ?? ""),
+    p_contestant: String(formData.get("contestant_id") ?? ""),
+    p_wager: Number(formData.get("wager")),
+    p_no_spoilers: formData.get("no_spoilers") === "yes",
+  });
+  back(error, "goingHome", "#going-home");
+}
+
+export async function cancelGoingHome(formData: FormData) {
+  const { supabase } = await requireUser("/bets");
+  const { error } = await supabase.rpc("cancel_going_home", {
+    p_round: String(formData.get("round_id") ?? ""),
+    p_contestant: String(formData.get("contestant_id") ?? ""),
+  });
+  back(error, "cancelled", "#going-home");
+}

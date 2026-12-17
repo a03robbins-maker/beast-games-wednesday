@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { SubmitButton } from "@/components/Buttons";
-import { contestantLabel } from "@/components/ContestantFace";
+import { contestantLine } from "@/components/ContestantFace";
 import type { Contestant } from "@/lib/types";
 import { stageResults } from "../economy-actions";
 
@@ -15,7 +15,7 @@ export function EliminationPicker({ contestants, defaultEpisode }: { contestants
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase().replace(/^#/, "");
     return q
-      ? contestants.filter((c) => c.name.toLowerCase().includes(q) || String(c.number ?? "").startsWith(q) || (c.country ?? "").toLowerCase().includes(q))
+      ? contestants.filter((c) => c.name.toLowerCase().includes(q) || (c.player_name ?? "").toLowerCase().includes(q) || String(c.number ?? "").startsWith(q) || (c.country ?? "").toLowerCase().includes(q))
       : contestants;
   }, [query, contestants]);
   const chosen = contestants.filter((c) => picked.includes(c.id));
@@ -34,7 +34,7 @@ export function EliminationPicker({ contestants, defaultEpisode }: { contestants
         <div className="row" style={{ gap: 6, flexWrap: "wrap" }} aria-live="polite">
           {chosen.map((c) => (
             <button key={c.id} type="button" className="chip" onClick={() => toggle(c.id)} title="Remove">
-              {contestantLabel(c)} ✕
+              {contestantLine(c)} ✕
             </button>
           ))}
         </div>
@@ -43,7 +43,7 @@ export function EliminationPicker({ contestants, defaultEpisode }: { contestants
         {shown.map((c) => (
           <label key={c.id} className={picked.includes(c.id) ? "on" : ""}>
             <input type="checkbox" checked={picked.includes(c.id)} onChange={() => toggle(c.id)} />
-            <span>{contestantLabel(c)}</span>
+            <span>{contestantLine(c)}</span>
           </label>
         ))}
         {shown.length === 0 && <p className="muted small" style={{ margin: 0 }}>No match for &ldquo;{query}&rdquo;.</p>}

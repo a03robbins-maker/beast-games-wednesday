@@ -43,6 +43,7 @@ export async function saveRound(formData: FormData) {
     opens_at: opens ? fromLocalInput(opens) : null,
     closes_at: closes ? fromLocalInput(closes) : null,
     survival_enabled: formData.get("survival_enabled") === "on",
+    is_finale: !practice && formData.get("is_finale") === "on",
   };
   if (row.opens_at && row.closes_at && row.closes_at <= row.opens_at) done("/admin/rounds", { message: "Betting must close after it opens." });
   const { error } = id
@@ -213,7 +214,12 @@ export async function saveContestant(formData: FormData) {
     country_code: cc && /^[A-Z]{2}$/.test(cc) ? cc : null,
   };
   if (!row.name) done("/admin/contestants", { message: "Name is required." });
-  const { error } = id ? await supabase.from("contestants").update(row).eq("id", id) : await supabase.from("contestants").insert(row);
+  // Player name: an admin edit marks it verified; unchanged keeps its source.
+  const player = text(formData, "player_name");
+  const { data: before } = id ? await supabase.from("contestants").select("player_name, name_source").eq("id", id).maybeSingle() : { data: null };
+  const changed = (before?.player_name ?? null) !== player;
+  const full = { ...row, player_name: player, name_source: player ? (changed ? "admin" : before?.name_source ?? "admin") : null };
+  const { error } = id ? await supabase.from("contestants").update(full).eq("id", id) : await supabase.from("contestants").insert(full);
   done("/admin/contestants", error);
 }
 
@@ -355,4 +361,43 @@ export async function saveBreak(formData: FormData) {
     break_ends_at: v("break_ends_at"), break_back_at: v("break_back_at"), updated_at: new Date().toISOString(),
   }).eq("id", 1);
   done("/admin/season", error);
+}
+
+export async function setExitReason(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const reason = String(formData.get("exit_reason"));
+  if (!["eliminated", "quit", "medical"].includes(reason)) done("/admin/results?reveal=1", { message: "Pick how they left." });
+  const { error } = await supabase.from("contestant_results").update({ exit_reason: reason, updated_at: new Date().toISOString() })
+    .eq("contestant_id", String(formData.get("contestant_id")));
+  done("/admin/results?reveal=1", error);
+}
+
+export async function voidGoingHome(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const { error } = await supabase.rpc("void_going_home_bet", { p_bet: String(formData.get("id")) });
+  done("/admin/results?reveal=1", error, "saved");
+}
+
+/** "Country | Player name" lines (or tab / comma separated). Matched by
+ *  country, then by contestant name. Only names are written: numbers, IDs
+ *  and statuses are never touched. Imported names are marked unverified. */
+export async function importPlayerNames(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const { data: cs } = await supabase.from("contestants").select("id, name, country").returns<{ id: string; name: string; country: string | null }[]>();
+  const norm = (x: string) => x.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z]/g, "");
+  const byKey = new Map<string, string>();
+  for (const c of cs ?? []) { byKey.set(norm(c.name), c.id); if (c.country) byKey.set(norm(c.country), c.id); }
+  const unmatched: string[] = [];
+  let n = 0;
+  for (const line of (text(formData, "names") ?? "").split(/\r?\n/)) {
+    const parts = line.split(/\s*[|\t]\s*|\s*,\s*(?=[^,]*$)/).map((x) => x.trim()).filter(Boolean);
+    if (parts.length < 2) continue;
+    const [country, player] = parts;
+    const id = byKey.get(norm(country));
+    if (!id) { unmatched.push(country); continue; }
+    const { error } = await supabase.from("contestants").update({ player_name: player.slice(0, 80), name_source: "unverified" }).eq("id", id);
+    if (error) done("/admin/contestants", error);
+    n++;
+  }
+  done("/admin/contestants", unmatched.length ? { message: `Saved ${n}. No match for: ${unmatched.slice(0, 8).join(", ")}${unmatched.length > 8 ? "…" : ""}` } : null);
 }
