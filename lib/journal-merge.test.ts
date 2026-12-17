@@ -28,3 +28,26 @@ test("line breaks and emoji survive", () => {
 test("stays under the size limit", () => {
   assert.ok(mergeEdition("x".repeat(19990), "H", "y".repeat(100)).length <= 20000);
 });
+
+import { insertLore, LORE_HEADING } from "./journal-merge.ts";
+
+const ed = "## 📺 On the show\n\nNobody left.\n\n## Market recap\n\nMoney moved.\n\n## Outlook\n\nGrim.";
+
+test("lore becomes one section, just before the Outlook, word for word", () => {
+  const out = insertLore(ed, "The Syndicate meets at midnight 🕯️\nBring snacks.");
+  assert.ok(out.startsWith("## 📺 On the show"));
+  assert.ok(out.includes(`${LORE_HEADING}\n\nThe Syndicate meets at midnight 🕯️\nBring snacks.\n\n## Outlook`));
+  assert.ok(out.endsWith("Grim."));
+});
+
+test("no lore leaves the edition alone; re-inserting doesn't duplicate", () => {
+  assert.equal(insertLore(ed, "  "), ed);
+  const once = insertLore(ed, "A");
+  const twice = insertLore(once, "B");
+  assert.equal(twice.split(LORE_HEADING).length, 2);
+  assert.ok(twice.includes("\n\nB\n\n## Outlook"));
+});
+
+test("no Outlook: lore goes at the end", () => {
+  assert.ok(insertLore("## Market recap\n\nX", "L").endsWith(`${LORE_HEADING}\n\nL`));
+});

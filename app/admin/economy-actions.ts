@@ -314,9 +314,21 @@ export async function saveJournal(formData: FormData) {
   const body = text(formData, "body");
   if (!headline || !body) done("/admin/journal", { message: "Headline and body are required." });
   const { error } = await supabase.from("journal_editions").update({
-    headline: headline.slice(0, 200), body: body.slice(0, 20000), source: "manual", updated_at: new Date().toISOString(),
+    headline: headline.slice(0, 200), body: body.slice(0, 20000), updated_at: new Date().toISOString(),
   }).eq("id", String(formData.get("id")));
   done("/admin/journal", error);
+}
+
+/** What happened on the show + optional lore, for the round's edition. */
+export async function saveJournalNotes(formData: FormData) {
+  const { supabase } = await requireAdmin();
+  const { error } = await supabase.from("journal_notes").upsert({
+    round_id: String(formData.get("round_id")),
+    show_notes: String(formData.get("show_notes") ?? "").trim().slice(0, 4000),
+    lore: String(formData.get("lore") ?? "").trim().slice(0, 8000),
+    updated_at: new Date().toISOString(),
+  });
+  done("/admin/journal", error, "notesSaved");
 }
 
 export async function setJournalPublished(formData: FormData) {
