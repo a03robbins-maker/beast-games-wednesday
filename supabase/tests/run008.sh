@@ -5,7 +5,7 @@
 R=$1; T=$(dirname "$0")
 bash $T/run004.sh $R | tail -1
 P="psql -h /var/tmp/bgw-pg -p 5499 -U postgres -q -At -d e"
-for f in $R/supabase/migrations/0{08,09,10,11,12}_*.sql; do
+for f in $R/supabase/migrations/0{08,09,10,11,12,13}_*.sql; do
   [ -f "$f" ] || continue
   for i in 1 2; do
     out=$($P -v ON_ERROR_STOP=1 -f $f 2>&1 | grep -v NOTICE)

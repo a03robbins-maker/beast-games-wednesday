@@ -22,7 +22,7 @@ export function normCountry(x: string) {
 
 const ALIASES: Record<string, string> = {
   usa: "unitedstates", unitedstatesofamerica: "unitedstates", us: "unitedstates",
-  uk: "unitedkingdom", greatbritain: "unitedkingdom",
+  uk: "unitedkingdom", greatbritain: "unitedkingdom", chinesetaipei: "taiwan",
   cotedivoire: "ivorycoast", capeverde: "caboverde", czechrepublic: "czechia",
   eastimor: "timorleste", swaziland: "eswatini", burma: "myanmar",
   republicofcongo: "congo", congobrazzaville: "congo", drcongo: "democraticrepublicofcongo",

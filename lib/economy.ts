@@ -91,9 +91,13 @@ export function jackpotState(tiers: Tier[], now = Date.now()) {
 }
 
 // ── Contestants ────────────────────────────────────────────
+/** Players the show lists as Independent Neutral Contestants: white flag, not their country's. */
+const NEUTRAL = new Set(["BY", "RU"]);
+
 /** "US" → 🇺🇸 */
 export function flag(code: string | null | undefined) {
   if (!code || !/^[A-Za-z]{2}$/.test(code)) return "";
+  if (NEUTRAL.has(code.toUpperCase())) return "🏳️";
   return String.fromCodePoint(...[...code.toUpperCase()].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
 }
 
