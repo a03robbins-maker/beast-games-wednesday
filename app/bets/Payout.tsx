@@ -19,6 +19,6 @@ export function Payout({ wager, balance, practice, winLabel = "If it wins", lose
 }
 
 /** Wager button content: the stake, and what it wins. */
-export function WagerLabel({ w }: { w: number }) {
-  return (<><span>{w}</span><small className="wager-win">win +{w}</small></>);
+export function WagerLabel({ w, pool = false }: { w: number; pool?: boolean }) {
+  return (<><span>{w}</span><small className="wager-win">{pool ? "BB" : `win +${w}`}</small></>);
 }

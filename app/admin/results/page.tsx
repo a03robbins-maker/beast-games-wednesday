@@ -100,6 +100,8 @@ export default async function AdminResults({ searchParams }: { searchParams: Pro
           </form>
         </details>
         {(staged ?? []).some((s) => s.eliminated_episode) && (
+          <>
+          <p className="small muted" style={{ margin: 0 }}>How: Quit counts as going home. Medical refunds Going Home bets on that person.</p>
           <table className="admin-table">
             <thead><tr><th>Contestant</th><th>Ep.</th><th>How</th><th>Status</th></tr></thead>
             <tbody>
@@ -111,12 +113,12 @@ export default async function AdminResults({ searchParams }: { searchParams: Pro
                     <td>{s.eliminated_episode}</td>
                     <td>
                       {c?.status === "eliminated" ? (s.exit_reason ?? "eliminated") : (
-                        <form action={setExitReason} className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
+                        <form action={setExitReason} className="stack" style={{ gap: 4, minWidth: "6.5em" }}>
                           <input type="hidden" name="contestant_id" value={s.contestant_id} />
-                          <select name="exit_reason" defaultValue={s.exit_reason ?? "eliminated"} aria-label="How they left" style={{ minWidth: 0 }}>
+                          <select name="exit_reason" defaultValue={s.exit_reason ?? "eliminated"} aria-label="How they left" style={{ width: "100%" }}>
                             <option value="eliminated">Eliminated</option>
-                            <option value="quit">Quit (counts as out)</option>
-                            <option value="medical">Medical / production (voids Going Home)</option>
+                            <option value="quit">Quit</option>
+                            <option value="medical">Medical</option>
                           </select>
                           <SubmitButton className="link">Save</SubmitButton>
                         </form>
@@ -128,6 +130,7 @@ export default async function AdminResults({ searchParams }: { searchParams: Pro
               })}
             </tbody>
           </table>
+          </>
         )}
       </section>
 

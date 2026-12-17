@@ -62,7 +62,7 @@ export function SurvivalForm({ roundId, contestants, steps, room, balance, pract
       <div className="wagers" role="group" aria-label="Your wager">
         {steps.map((w) => (
           <button key={w} type="button" className="wager" aria-pressed={wager === w} disabled={w > room} onClick={() => setWager(w)}>
-            <WagerLabel w={w} />
+            <WagerLabel w={w} pool={home} />
           </button>
         ))}
       </div>
