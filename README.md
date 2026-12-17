@@ -42,6 +42,17 @@ Watch-party app for **Beast Games Season 3**: watch nights every Wednesday,
 - **Backup** (`/admin/backup`): download every table as one JSON file, or single
   tables as CSV. It reads with the admin's own session, so RLS still applies. The
   file contains members' email addresses: keep it private.
+- **Going Home 💀 bets** (`/bets`): next to survival bets, pick who goes home in
+  the round's episodes. It's a pool: winners get their stake back plus a share
+  of the losing stakes, in proportion to what they put in. If nobody's right,
+  everyone is refunded. Picks are sealed until the round locks.
+- **Lock-time reveals**: when a round locks, the feed posts everyone's picks and
+  calls out anyone who bet on both sides (the "hedgers"). The bet feed only shows
+  "💸 Name just placed n bets" before that, never what they picked.
+- **Real roster**: all 196 Season 3 players, with their names under each nation
+  and their flags. Belarus and Russia compete as neutrals and show a white flag 🏳️.
+- **Sealed Mega Jackpot picks**: nobody but you (and admins) can see your pick,
+  or whether it's still alive, until the finale reveal.
 - **Sound** is off by default (speaker icon in the header). Animations pause when
   the tab is hidden and respect "reduce motion".
 
@@ -72,6 +83,12 @@ nothing can pay out twice. Migration 003 adds:
 The commissioner's week: schedule the party, open/close betting (Control Room →
 Overview), approve results after watching, publish the Journal draft.
 
+The commissioner's week now starts with one step: after watch night, bump
+**"We've watched through Episode N"** at the top of the Control Room. Results,
+eliminations and the Journal never go past that episode, and the database
+refuses to stage or publish anything later. Then enter results, approve, and
+publish the Journal.
+
 ### How admin access is enforced
 
 1. `app/admin/layout.tsx` and every admin page call `requireAdmin()`.
@@ -99,11 +116,20 @@ supabase/migrations/004_practice_members.sql  Practice rounds, removing/deleting
 supabase/migrations/005_spoilers_reminders.sql  Spoiler shield, betting reminders
 supabase/migrations/006_practice_like_real.sql  Practice rounds with survival bets + pretend eliminations
 supabase/migrations/007_bonuses.sql  Attendance and snack bonuses
+supabase/migrations/008_no_eliminations.sql  "Nobody went home this episode"
+supabase/migrations/009_schedule.sql  Christmas break, no-spoilers pledge, auto-opening rounds
+supabase/migrations/010_going_home.sql  Going Home bets, sealed picks, reveals, player names
+supabase/migrations/011_journal_notes.sql  Show notes and lore for the Journal writer
+supabase/migrations/012_watched_through.sql  "We've watched through Episode N" gate
+supabase/migrations/013_roster.sql  The real Season 3 cast list
+lib/journal.ts             Journal writer (Claude, with a template fallback)
+lib/tracker.ts, lib/tracker-parse.ts  Elimination tracker check (spoiler-safe)
 supabase/tests/            database tests (local Postgres 16): run.sh .
 ```
 
 Tests: `npm test` (logic) and `supabase/tests/run.sh .` (database rules, needs a
 local Postgres listening on the socket configured at the top of `run.sh`).
+`supabase/tests/run008.sh .` also runs migrations 008–013 twice each and their tests.
 
 ---
 
@@ -206,6 +232,45 @@ RSVPs & snacks, "Mark attended" pays 100 BB and "Brought snacks" pays 50 BB
 (change on Season & jackpot); unticking takes it back. The leaderboard shows
 🍿/🥨 counts, and the season awards add Perfect Attendance and The Snack Tycoon.
 
+### 1c-5. Going Home bets, schedule rules, the watched-episode gate, the real roster
+
+Run these in order in the SQL Editor (after 007). Each one is additive and safe
+to re-run, and none of them changes settled rounds, existing bets, jackpot
+tickets or ledger history.
+
+- **008, no eliminations**: on Control Room → Results, an episode can be marked
+  "Nobody went home". Approving results needs every new episode to have either
+  eliminations or that flag, so an episode can't be skipped by accident.
+- **009, schedule**: a **break window** (Christmas) with no bets, snapshots or
+  bailouts; a "No spoilers: I haven't watched ahead" pledge on every bet; the
+  next round opens on its own when the previous one settles; Mega Jackpot
+  deadlines must run in tier order and every change is logged.
+- **010, Going Home**: Going Home bets, sealed picks, lock-time reveals,
+  player names, exit reasons and the sealed Mega Jackpot (revealed in the round
+  marked **🏆 Finale round** on Control Room → Betting rounds). Exit reasons:
+  *quit* counts as eliminated, while *medical* or *production removal* voids
+  Going Home bets on that player. BeastPay roasts you (with a toast) when a
+  transfer drops your BeastCredit tier.
+- **011, Journal notes**: Control Room → Journal → "📝 Notes for the writer"
+  has two boxes per round. **Show notes**: what happened on the show, so the
+  Journal can cover it. **Lore**: your own inside jokes. The Journal prints
+  the lore as its own "🕵️ Lore Desk" section and roasts the rest.
+- **012, watched through**: the "We've watched through Episode N" setting.
+  You can't publish past it or set it below what's already published.
+- **013, roster**: the real Season 3 cast list. Eleven nations that weren't on
+  the show become the eleven that were (American Samoa, Aruba, Bermuda, British
+  Virgin Islands, Cayman Islands, Cook Islands, Guam, Hong Kong, Kosovo, Puerto
+  Rico, US Virgin Islands), keeping their numbers. Only nations nobody had bet
+  on were changed. Every player's name is filled in.
+
+**Tracker check** (Control Room → Results → "Check the tracker through Episode N"): reads the
+Open Thread News elimination tracker only when you tap it, ignores everything
+after your watched episode, and stages exits as drafts for you to check.
+Disagreements are listed as conflicts. It never approves or settles anything.
+Episodes you've published as "nobody went home" are treated as final. Control
+Room → Contestants also has "Fill names from the tracker", which never
+overwrites names you've entered.
+
 ### 1d. (Optional) AI-written Beast Street Journal
 
 Without a key the Journal uses built-in templates, and the game works the same.
@@ -216,6 +281,11 @@ server. Each edition is one request (roughly $0.04; well under $1 a season).
 Set `JOURNAL_MODEL` to override the default model (for example
 `claude-haiku-5-5`, around 40× cheaper). If the AI fails, the template edition is
 used instead.
+
+Each edition roasts the group's bets (market recap, biggest bets, Hall of
+Shame, movers, jackpot casualties, power rankings, and more), covers the show
+only through the round's episodes, and never names a sealed jackpot pick.
+**Regenerate** rewrites a draft. Published editions are never changed.
 
 ### 2. Run it locally
 
