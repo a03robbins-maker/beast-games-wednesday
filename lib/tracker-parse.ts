@@ -84,6 +84,8 @@ export function compareTracker(rows: TrackerRow[], cs: AppContestant[], staged: 
     if (!c) { out.unmatched.push(r.nation); continue; }
     const s = staged.find((x) => x.contestant_id === c.id)?.eliminated_episode ?? null;
     const appEp = c.status === "eliminated" && c.eliminated_episode && c.eliminated_episode <= watched ? c.eliminated_episode : s && s <= watched ? s : null;
+    // Your ruling wins: a published episode you marked "no eliminations" is settled.
+    if (r.outEp && !appEp && r.outEp <= published && noElimEpisodes.includes(r.outEp)) continue;
     if (r.outEp && !appEp && r.outEp > published && !noElimEpisodes.includes(r.outEp)) {
       out.toStage.push({ id: c.id, nation: r.nation, player: r.player, ep: r.outEp });
     } else if ((r.outEp ?? null) !== appEp) {

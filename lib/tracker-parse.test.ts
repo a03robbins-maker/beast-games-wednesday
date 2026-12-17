@@ -36,8 +36,11 @@ test("compare: stage new, flag conflicts, list unmatched", () => {
   // Published through 1 with Ep 1 marked "no eliminations"; watched through 2.
   const r = compareTracker(parseTracker(page, 2), cs, [], [1], 1, 2);
   assert.deepEqual(r.toStage.map((x) => [x.id, x.ep]), [["c3", 2]]);
-  assert.deepEqual(r.conflicts.map((x) => x.nation), ["Malta"]);
-  assert.match(r.conflicts[0].app, /no eliminations/);
+  assert.deepEqual(r.conflicts.map((x) => x.nation), []);           // Ep 1 published as "no eliminations": your call stands
+  // Not yet published: still flagged so you can check it.
+  const r2 = compareTracker(parseTracker(page, 2), cs, [], [1], 0, 2);
+  assert.deepEqual(r2.conflicts.map((x) => x.nation), ["Malta"]);
+  assert.match(r2.conflicts[0].app, /no eliminations/);
   assert.deepEqual(r.unmatched, ["Atlantis"]);
 });
 
