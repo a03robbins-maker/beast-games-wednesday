@@ -75,13 +75,13 @@ export default async function AdminContestants() {
         <tbody>
           {contestants.map((c) => (
             <tr key={c.id}>
-              <td>{c.number ?? "—"}</td>
+              <td className="nowrap">{c.number ?? "—"}</td>
               <td>
                 {flag(c.country_code)} <strong>{c.name}</strong>
                 {c.player_name && <div className="small player-name">{c.player_name}{c.name_source === "unverified" && <> <span className="badge">unverified</span></>}</div>}
-                <div className="small muted">{c.country ?? ""}{c.source ? ` · ${c.source}` : ""}</div>
+                <div className="small muted">{[c.country !== c.name ? c.country : null, c.source].filter(Boolean).join(" · ")}</div>
               </td>
-              <td>{c.status === "eliminated" ? `Out (ep ${c.eliminated_episode ?? "?"})` : c.status === "winner" ? "👑 Winner" : "Active"}</td>
+              <td className="nowrap">{c.status === "eliminated" ? `Out (ep ${c.eliminated_episode ?? "?"})` : c.status === "winner" ? "👑 Winner" : "Active"}</td>
               <td>{(tickets ?? []).filter((t) => t.contestant_id === c.id).length}</td>
               <td>
                 <details>

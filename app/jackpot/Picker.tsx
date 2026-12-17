@@ -28,7 +28,7 @@ export function Picker({ contestants, jackpot, title }: { contestants: Contestan
             aria-pressed={selected === c.id} onClick={() => setSelected(c.id)}>
             <ContestantFace c={c} />
             <span>{c.name}</span>
-            {c.country && <span className="small muted">{c.country}</span>}
+            {c.country && c.country !== c.name && <span className="small muted">{c.country}</span>}
             {c.player_name && <span className="player-name">{c.player_name}</span>}
           </button>
         ))}
