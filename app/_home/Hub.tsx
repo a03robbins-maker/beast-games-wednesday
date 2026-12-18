@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CountUp } from "@/components/CountUp";
 import { Avatar } from "@/components/Avatar";
 import { BB } from "@/components/BB";
 import { Confetti } from "@/components/Confetti";
@@ -64,7 +65,7 @@ export function Hub({
           <div className="stat-row">
             <div className="card card-gold stat">
               <div className="label">Your fortune</div>
-              <div className="value metal">{wallet.balance.toLocaleString("en-US")}</div>
+              <div className="value metal"><CountUp value={wallet.balance} storeKey="balance" /></div>
               <div className="small muted"><BB amount={wallet.available} /> available</div>
             </div>
             <Link href={`/leaderboard#p-${me?.id ?? ""}`} className="card stat" style={{ color: "inherit" }}>
