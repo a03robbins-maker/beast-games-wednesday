@@ -1,16 +1,19 @@
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { Profile } from "@/lib/types";
 
 /** The signed-in user and their profile, or nulls when signed out.
- *  Uses getUser(), which verifies the session with Supabase; never trust
- *  getSession() alone on the server. */
-export async function getCurrentUser() {
+ *  getClaims() verifies the session token's signature (locally, against the
+ *  project's published keys; it falls back to asking Supabase when it can't),
+ *  so it's safe on the server, unlike getSession() alone. cache() makes the
+ *  layout and the page share one check per request. */
+export const getCurrentUser = cache(async () => {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { supabase, user: null, profile: null, removed: false };
+  const { data } = await supabase.auth.getClaims();
+  const claims = data?.claims;
+  if (!claims?.sub) return { supabase, user: null, profile: null, removed: false };
+  const user = { id: claims.sub as string, email: (claims.email as string | undefined) ?? null };
 
   const { data: profile } = await supabase
     .from("profiles")
@@ -21,7 +24,7 @@ export async function getCurrentUser() {
   // A member the Commissioner removed is treated as signed out everywhere.
   if (profile?.removed_at) return { supabase, user: null, profile: null, removed: true };
   return { supabase, user, profile, removed: false };
-}
+});
 
 export async function requireUser(next = "/") {
   const ctx = await getCurrentUser();

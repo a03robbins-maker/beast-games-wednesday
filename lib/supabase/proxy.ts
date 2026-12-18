@@ -33,9 +33,10 @@ export async function updateSession(request: NextRequest) {
     },
   );
 
-  // Do not put code between createServerClient and getUser(): it validates
-  // the token with Supabase and triggers the cookie refresh above.
-  await supabase.auth.getUser();
+  // Do not put code between createServerClient and getClaims(): it verifies
+  // the token (refreshing it when it has expired) and triggers the cookie
+  // refresh above. Unlike getUser(), it doesn't call Supabase every time.
+  await supabase.auth.getClaims();
 
   return response;
 }

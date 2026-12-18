@@ -23,8 +23,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
     return <Arena next={next} faces={(faces ?? []) as string[]} trailerId={youtubeId(settings.trailer_url)} now={now} />;
   }
 
-  await supabase.rpc("sweep_round_locks");   // picks + hedge alerts for rounds that just locked
-  const rounds = await getRounds(supabase);
+  // The lock sweep (picks + hedge alerts for rounds that just locked) only writes the feed,
+  // so the round list can load alongside it. The feed itself is read after both.
+  const [, rounds] = await Promise.all([supabase.rpc("sweep_round_locks"), getRounds(supabase)]);
   await touchOpenRounds(supabase, rounds, now);
   const round = currentRound(rounds, now);
   const [wallet, profiles, activity, journal, tiers, mr, { data: snaps }] = await Promise.all([

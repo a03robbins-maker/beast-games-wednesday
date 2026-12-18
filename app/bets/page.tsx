@@ -34,12 +34,13 @@ const KIND_LABEL: Record<LedgerRow["kind"], string> = {
 export default async function BetsPage() {
   const { supabase, user } = await requireUser("/bets");
   const now = Date.now();
-  await supabase.rpc("sweep_round_locks");   // reveal picks + hedge alerts for rounds that just locked
-  const rounds = await getRounds(supabase);
+  // Reveal picks + hedge alerts for rounds that just locked. It only writes the feed and
+  // a timestamp this page doesn't read, so the round list loads alongside it.
+  const [, rounds] = await Promise.all([supabase.rpc("sweep_round_locks"), getRounds(supabase)]);
   const round = currentRound(rounds, now);
   // my_round also takes the round's opening snapshot (bailout + allowance).
   const mr = round ? await getMyRound(supabase, round.id) : null;
-  const [wallet, settings, events, { data: qs }, { data: preds }, { data: sbets }, { data: cs }, { data: ledger }] = await Promise.all([
+  const [wallet, settings, events, { data: qs }, { data: preds }, { data: sbets }, { data: cs }, { data: ledger }, { data: ghs }, { data: pot }] = await Promise.all([
     getWallet(supabase),
     getSettings(supabase),
     getEvents(supabase),
@@ -48,8 +49,6 @@ export default async function BetsPage() {
     supabase.from("survival_bets").select("*").returns<SurvivalBet[]>(),
     supabase.from("contestants").select("*").order("number", { nullsFirst: false }).order("name").returns<Contestant[]>(),
     supabase.from("ledger").select("*").eq("user_id", user.id).order("created_at", { ascending: false }).limit(40).returns<LedgerRow[]>(),
-  ]);
-  const [{ data: ghs }, { data: pot }] = await Promise.all([
     supabase.from("going_home_bets").select("*").returns<GoingHomeBet[]>(),
     round ? supabase.rpc("going_home_pot", { p_round: round.id }) : Promise.resolve({ data: 0 }),
   ]);
