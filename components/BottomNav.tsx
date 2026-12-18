@@ -19,7 +19,7 @@ export function BottomNav() {
       {TABS.map((t) => {
         const active = t.href === "/" ? path === "/" : path.startsWith(t.href);
         return (
-          <Link key={t.href} href={t.href} className={active ? "active" : ""} aria-current={active ? "page" : undefined}>
+          <Link key={t.href} href={t.href} prefetch className={active ? "active" : ""} aria-current={active ? "page" : undefined}>
             <span aria-hidden="true">{t.icon}</span>
             {t.label}
           </Link>
