@@ -11,7 +11,6 @@ import { contestantLabel, contestantLine, isOut } from "@/components/ContestantF
 import { Countdown } from "@/components/Countdown";
 import { BetForm } from "./BetForm";
 import { SurvivalForm } from "./SurvivalForm";
-import { ResultsReveal, type RevealCard } from "./ResultsReveal";
 import { CountUp } from "@/components/CountUp";
 import { cancelGoingHome, cancelSurvival, withdrawBet } from "./actions";
 
@@ -95,24 +94,12 @@ export default async function BetsPage() {
     return { label: "Closed · awaiting results", tone: "" };
   };
 
-  // The most recently settled real round I bet on: replayed once per device as a card reveal.
+  // The newest settled real round opens by itself in "Past rounds", with its total counting up.
   const lastSettled = rounds.filter((r) => r.status === "settled" && !r.practice && r.settled_at)
     .sort((a, b) => (b.settled_at ?? "").localeCompare(a.settled_at ?? ""))[0];
-  const cShort = (id: string) => { const c = contestants.find((x) => x.id === id); return c ? contestantLabel(c) : "Unknown"; };
-  const revealCards: RevealCard[] = !lastSettled ? [] : [
-    ...goingHome.filter((b) => b.round_id === lastSettled.id && b.user_id === user.id && b.outcome)
-      .map((b) => ({ label: cShort(b.contestant_id), detail: `goes home 💀 · ${b.wager} BB`, amount: b.outcome === "void" ? 0 : b.payout ?? 0, outcome: b.outcome as RevealCard["outcome"] })),
-    ...survival.filter((b) => b.round_id === lastSettled.id && b.user_id === user.id && b.outcome)
-      .map((b) => ({ label: cShort(b.contestant_id), detail: `survives · ${b.wager} BB`, amount: b.outcome === "won" ? b.wager : b.outcome === "lost" ? -b.wager : 0, outcome: b.outcome as RevealCard["outcome"] })),
-    ...questions.filter((q) => q.round_id === lastSettled.id).flatMap((q) => {
-      const p = mine.get(q.id);
-      return p?.outcome ? [{ label: q.prompt, detail: `${q.options[p.option_index]} · ${p.wager} BB`, amount: p.outcome === "won" ? p.wager : p.outcome === "lost" ? -p.wager : 0, outcome: p.outcome as RevealCard["outcome"] }] : [];
-    }),
-  ].slice(0, 12);
 
   return (
     <main className="theme-bets stack" style={{ gap: 16 }}>
-      {lastSettled && revealCards.length > 0 && <ResultsReveal roundId={lastSettled.id} roundName={lastSettled.name} cards={revealCards} />}
       <div className="page-head">
         <p className="kicker">The Beast Bucks Exchange</p>
         <h1>Place your bets</h1>
@@ -318,10 +305,10 @@ export default async function BetsPage() {
           + props.reduce((n, q) => { const p = mine.get(q.id); return n + (p?.outcome === "won" ? p.wager : p?.outcome === "lost" ? -p.wager : 0); }, 0)
           + homeHere.reduce((n, b) => n + (b.payout ?? 0), 0);
         return (
-          <details key={r.id} className="card">
+          <details key={r.id} className="card" open={r.id === lastSettled?.id}>
             <summary className="row between" style={{ cursor: "pointer" }}>
               <span><strong>{r.name}</strong> <span className="small muted">· {r.practice ? "Practice (play money)" : formatEpisodes(r.episodes)}</span></span>
-              {r.status === "settled" ? <strong className={net > 0 ? "up" : net < 0 ? "down" : ""}>{r.practice ? "would be " : ""}{net > 0 ? "+" : net < 0 ? "−" : "±"}{Math.abs(net)}</strong>
+              {r.status === "settled" ? <strong className={net > 0 ? "up" : net < 0 ? "down" : ""}>{r.practice ? "would be " : ""}<CountUp value={net} storeKey={`round-${r.id}`} startFrom={r.id === lastSettled?.id ? 0 : undefined} signed /></strong>
                 : <span className={`badge ${status(r).tone}`}>{status(r).label}</span>}
             </summary>
             <div className="stack" style={{ marginTop: 10 }}>

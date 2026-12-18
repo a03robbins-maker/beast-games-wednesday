@@ -430,11 +430,9 @@ details.card > summary { cursor: pointer; }
 @keyframes pop { 40% { transform: scale(1.06); } }
 @keyframes glow-up { 0% { text-shadow: 0 0 0 transparent; } 30% { text-shadow: 0 0 18px rgba(62,224,127,.8); } }
 @keyframes glow-down { 0% { text-shadow: 0 0 0 transparent; } 30% { text-shadow: 0 0 18px rgba(255,77,109,.8); } }
-@keyframes fade { from { opacity: 0; } }
-@keyframes deal { from { opacity: 0; transform: translateY(24px) rotate(-4deg) scale(.9); } }
 
 /* Pages ease in, their first few sections one after another. */
-.page-enter > main > :not(.reveal) { animation: enter .45s var(--ease-out) backwards; }
+.page-enter > main > * { animation: enter .45s var(--ease-out) backwards; }
 .page-enter > main > *:nth-child(2) { animation-delay: 40ms; }
 .page-enter > main > *:nth-child(3) { animation-delay: 80ms; }
 .page-enter > main > *:nth-child(4) { animation-delay: 120ms; }
@@ -459,42 +457,17 @@ button:active, .btn:active { transform: scale(0.95); transition-duration: .08s; 
 .board > *:nth-child(4) { animation-delay: 90ms; } .board > *:nth-child(5) { animation-delay: 120ms; }
 .board > *:nth-child(n+6) { animation-delay: 150ms; }
 
-/* Opening a details card slides its contents in. */
+/* Opening a details card slides its contents in, rows one after another. */
 details[open] > :not(summary) { animation: enter .3s var(--ease-out); }
+details[open] > .stack > * { animation: enter .35s var(--ease-out) backwards; }
+details[open] > .stack > *:nth-child(2) { animation-delay: 50ms; } details[open] > .stack > *:nth-child(3) { animation-delay: 100ms; }
+details[open] > .stack > *:nth-child(4) { animation-delay: 150ms; } details[open] > .stack > *:nth-child(n+5) { animation-delay: 200ms; }
 
 /* Balances that count up glow while they move. */
 .countup { font-variant-numeric: tabular-nums; display: inline-block; }
 .countup.counting.up { animation: glow-up 1.4s ease-out; }
 .countup.counting.down { animation: glow-down 1.4s ease-out; }
 
-/* Results reveal: your bets flip over one at a time. */
-.reveal { position: fixed; inset: 0; z-index: 95; display: grid; place-items: center; padding: 16px;
-  background: rgba(5, 5, 10, .82); backdrop-filter: blur(6px); animation: fade .3s ease-out; }
-.reveal-panel { width: min(100%, 520px); max-height: 90vh; overflow: auto; display: grid; gap: 14px; justify-items: center;
-  text-align: center; padding: 22px 16px; border-radius: 22px; background: var(--panel); border: 1px solid rgba(255,212,71,.45);
-  animation: deal .5s var(--spring); }
-.reveal-title { font-family: var(--display); text-transform: uppercase; font-size: clamp(1.8rem, 8vw, 2.6rem); line-height: 1; margin: 0; }
-.reveal-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; width: 100%; perspective: 900px; }
-.reveal-card { height: 118px; animation: deal .45s var(--spring) backwards; }
-.reveal-card:nth-child(2) { animation-delay: 60ms; } .reveal-card:nth-child(3) { animation-delay: 120ms; }
-.reveal-card:nth-child(4) { animation-delay: 180ms; } .reveal-card:nth-child(n+5) { animation-delay: 240ms; }
-.reveal-inner { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform .6s var(--spring); }
-.reveal-card.flipped .reveal-inner { transform: rotateY(180deg); }
-.reveal-face { position: absolute; inset: 0; backface-visibility: hidden; border-radius: 14px; display: grid; place-content: center; gap: 4px; padding: 8px; }
-.reveal-back { background: var(--metal); color: var(--accent-ink); font-family: var(--display); font-size: 2.6rem;
-  box-shadow: inset 0 0 0 3px rgba(0,0,0,.15); }
-.reveal-front { transform: rotateY(180deg); background: var(--bg-2); border: 1px solid var(--line); }
-.reveal-label { font-weight: 800; font-size: .9rem; line-height: 1.15; overflow-wrap: anywhere; }
-.reveal-amt { font-family: var(--display); font-size: 1.5rem; }
-.reveal-card.won .reveal-front { border-color: var(--good); box-shadow: 0 0 28px -6px rgba(62,224,127,.7); }
-.reveal-card.won .reveal-amt { color: var(--good); }
-.reveal-card.lost .reveal-front { border-color: var(--bad); }
-.reveal-card.lost .reveal-amt { color: var(--bad); }
-.reveal-card.void .reveal-amt { color: var(--muted); }
-.reveal-net { display: grid; gap: 2px; opacity: 0; transform: scale(.8); transition: opacity .3s, transform .5s var(--spring); }
-.reveal-net.in { opacity: 1; transform: none; }
-.reveal-net strong { font-family: var(--display); font-size: clamp(2.2rem, 10vw, 3.2rem); line-height: 1; }
-.reveal-net.up strong { color: var(--good); } .reveal-net.down strong { color: var(--bad); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; }
