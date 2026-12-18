@@ -23,7 +23,7 @@ export function SendForm({ to, name, left }: { to: string; name: string; left: n
         <input name="memo" list="memos" maxLength={80} value={memo} onChange={(e) => setMemo(e.target.value)} />
       </label>
       <datalist id="memos">{MEMOS.map((m) => <option key={m} value={m} />)}</datalist>
-      <SubmitButton className="secondary full" pending="Wiring funds…">Send {amount} BB to {name}</SubmitButton>
+      <SubmitButton className="secondary full" pending="Wiring funds…" done="✓ Sent" doneKey={`send-${to}`}>Send {amount} BB to {name}</SubmitButton>
     </form>
   );
 }

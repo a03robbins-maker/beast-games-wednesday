@@ -65,7 +65,7 @@ export function Hub({
           <div className="stat-row">
             <div className="card card-gold stat">
               <div className="label">Your fortune</div>
-              <div className="value metal"><CountUp value={wallet.balance} storeKey="balance" /></div>
+              <div className="value metal"><CountUp value={wallet.balance} storeKey={`balance-${me?.id ?? "me"}`} /></div>
               <div className="small muted"><BB amount={wallet.available} /> available</div>
             </div>
             <Link href={`/leaderboard#p-${me?.id ?? ""}`} className="card stat" style={{ color: "inherit" }}>
@@ -75,6 +75,18 @@ export function Hub({
             </Link>
           </div>
         </section>
+
+        {round?.accepting && round.closes_at && (
+          // While betting is open, the round is the main thing to do: keep it near the top.
+          <Link href="/bets" className={`card stack center round-cta ${round.bets < 3 ? "card-gold" : ""}`} style={{ color: "inherit" }}>
+            <p className="kicker" style={{ margin: 0 }}>{round.name}: betting closes in</p>
+            <Countdown target={round.closes_at} serverNow={now} size="sm" done="CLOSED" />
+            <span className="small muted">
+              {round.bets === 0 ? "You haven't placed a survival bet yet." : `${round.bets} of 3 survival bets placed.`}
+            </span>
+            <span className="cta-line">{round.bets < 3 ? "Place your bets" : "Review your bets"} →</span>
+          </Link>
+        )}
 
         {headline && (
           <Link href={`/journal/${headline.id}`} className="card stack" style={{ color: "inherit", gap: 4 }}>
@@ -118,13 +130,6 @@ export function Hub({
             <span className="nc-sub">RSVP and snacks</span>
           </Link>
         </nav>
-
-        {round?.accepting && round.closes_at && (
-          <Link href="/bets" className="card stack center" style={{ color: "inherit" }}>
-            <p className="kicker" style={{ margin: 0 }}>{round.name}: betting closes in</p>
-            <Countdown target={round.closes_at} serverNow={now} size="sm" done="CLOSED" />
-          </Link>
-        )}
 
         {activity.length > 0 && (
           <section className="card stack">

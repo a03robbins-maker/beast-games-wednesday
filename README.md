@@ -55,6 +55,10 @@ Watch-party app for **Beast Games Season 3**: watch nights every Wednesday,
   or whether it's still alive, until the finale reveal.
 - **Sound** is off by default (speaker icon in the header). Animations pause when
   the tab is hidden and respect "reduce motion".
+- **Small, quick animations**: pages ease in, balances count up, countdown digits
+  roll, a bet's button turns green with "✓ Locked in" once it's saved, and your
+  leaderboard row glows with ▲/▼ when your place changed since your last visit
+  (remembered on that device).
 
 ### The Beast Bucks economy
 

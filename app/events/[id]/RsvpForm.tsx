@@ -51,7 +51,7 @@ export function RsvpForm({
         </div>
       )}
 
-      <SubmitButton disabled={!choice} pending="Notifying the committee…" className="full">
+      <SubmitButton disabled={!choice} pending="Notifying the committee…" className="full" done="✓ Saved" doneKey="rsvp">
         {rsvp ? "Update my RSVP" : "Lock it in"}
       </SubmitButton>
     </form>

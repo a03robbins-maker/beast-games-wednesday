@@ -53,7 +53,8 @@ export function BetForm({
         <Payout wager={wager} balance={balance} practice={practice} winLabel={`If “${options[option]}” is right`} loseLabel="If wrong" />
       )}
       <NoSpoilers />
-      <SubmitButton disabled={option === null || wager === null || !!unchanged} pending="Consulting the markets…" className="full">
+      <SubmitButton disabled={option === null || wager === null || !!unchanged} pending="Consulting the markets…" className="full"
+        done="✓ Locked in" doneKey={`bet-${questionId}`}>
         {current ? (unchanged ? "✓ Bet placed" : "Update my bet") : "Confirm bet"}
       </SubmitButton>
     </form>

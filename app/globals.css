@@ -115,6 +115,9 @@ img { max-width: 100%; }
 .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
 .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .between { justify-content: space-between; }
+/* Label on the left, amount pinned right; the label wraps, the amount never does. */
+.line-item { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.line-item > :last-child { flex: none; white-space: nowrap; text-align: right; font-weight: 700; }
 .muted { color: var(--muted); }
 .small { font-size: 0.86rem; }
 .error { color: var(--bad); margin: 0; }
@@ -189,7 +192,8 @@ th { color: var(--muted); font-weight: 700; font-size: 0.8rem; text-transform: u
   background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.02));
   border: 1px solid rgba(255, 212, 71, 0.25);
 }
-.cd-num { font-family: var(--display); font-size: clamp(2.4rem, 12vw, 5.2rem); line-height: 1; background: var(--metal); -webkit-background-clip: text; background-clip: text; color: transparent; font-variant-numeric: tabular-nums; }
+.cd-num { font-family: var(--display); font-size: clamp(2.4rem, 12vw, 5.2rem); line-height: 1; font-variant-numeric: tabular-nums; display: inline-flex; overflow: hidden; }
+.cd-d { display: inline-block; background: var(--metal); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .cd-label { font-size: 0.7rem; font-weight: 800; letter-spacing: 0.2em; text-transform: uppercase; color: var(--muted); }
 .countdown-md .cd-cell { min-width: 62px; padding: 8px 4px 6px; }
 .countdown-md .cd-num { font-size: clamp(1.8rem, 8vw, 2.6rem); }
@@ -474,6 +478,28 @@ details[open] > .stack > *:nth-child(4) { animation-delay: 150ms; } details[open
 .countup.counting.up { animation: glow-up 1.4s ease-out; }
 .countup.counting.down { animation: glow-down 1.4s ease-out; }
 
+/* A bet that went through: the button turns green with a tick for a moment. */
+@keyframes done-in { 0% { transform: scale(.94); } 55% { transform: scale(1.04); } }
+@keyframes done-tick { from { opacity: 0; transform: translateY(6px) scale(.9); } }
+button.is-done, button.is-done:disabled { background: var(--good); color: #062913; border-color: var(--good);
+  opacity: 1; box-shadow: 0 10px 34px -12px rgba(62,224,127,.8); animation: done-in .45s var(--spring); }
+.done-label { display: inline-block; animation: done-tick .3s var(--ease-out) backwards; }
+
+/* Countdown digits roll down into place when they change. */
+@keyframes roll { from { transform: translateY(-55%); opacity: 0; } }
+.cd-d.roll { animation: roll .35s var(--ease-out); }
+
+/* Your leaderboard row, when your place changed since your last visit. */
+@keyframes row-glow-up { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 25% { box-shadow: 0 0 0 2px var(--good), 0 0 26px rgba(62,224,127,.45); } }
+@keyframes row-glow-down { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 25% { box-shadow: 0 0 0 2px var(--bad), 0 0 26px rgba(255,77,109,.4); } }
+@keyframes nudge-up { 0% { transform: translateY(70%); opacity: 0; } 60% { transform: translateY(-12%); opacity: 1; } }
+@keyframes nudge-down { 0% { transform: translateY(-70%); opacity: 0; } 60% { transform: translateY(12%); opacity: 1; } }
+.board details.moved-up { animation: enter .4s var(--ease-out) backwards, row-glow-up 2.2s ease-out .45s; }
+.board details.moved-down { animation: enter .4s var(--ease-out) backwards, row-glow-down 2.2s ease-out .45s; }
+.rk-moved { display: inline-block; animation: nudge-up .6s var(--spring) .5s backwards; }
+.rk-moved.is-down { animation-name: nudge-down; }
+.rk-tag { display: block; font: 800 .62rem/1 system-ui, sans-serif; letter-spacing: 0; margin-top: 2px; }
+
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; }
@@ -509,6 +535,9 @@ details[open] > .stack > *:nth-child(4) { animation-delay: 150ms; } details[open
 .board .rk { font-family: var(--display); color: var(--gold); text-align: center; }
 .board .who { min-width: 0; }
 .board .who strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.round-cta { gap: 8px; }
+.cta-line { font-weight: 800; color: var(--gold); }
+.board details.me { border-color: rgba(255, 212, 71, .55); background: linear-gradient(180deg, rgba(255,212,71,.07), transparent), var(--panel); }
 .board .bal { text-align: right; font-family: var(--display); font-size: 1.15rem; }
 .board .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
 .rating { font-family: var(--display); letter-spacing: .04em; padding: 1px 6px; border-radius: 6px; font-size: .78rem; border: 1px solid currentColor; }
@@ -517,14 +546,20 @@ details[open] > .stack > *:nth-child(4) { animation-delay: 150ms; } details[open
 .rating.r-BBB, .rating.r-CCC { color: #f0a94b; }
 .rating.r-D, .rating.r-F { color: var(--bad); }
 .report { padding: 4px 14px 14px; display: grid; gap: 10px; }
-.report dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin: 0; }
-.report dt { color: var(--muted); }
+.report dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; align-items: baseline; }
+.report dt { color: var(--muted); white-space: nowrap; }
 .report dd { margin: 0; text-align: right; font-weight: 700; }
 .report .fine { font-size: .72rem; color: var(--muted); }
 .amounts { display: flex; flex-wrap: wrap; gap: 6px; }
 .amounts label { flex: 1 1 auto; }
-.pickgrid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
-.pickgrid button { text-align: left; padding: 10px; border-radius: 12px; border: 1px solid var(--line); background: #ffffff06; color: inherit; min-height: 48px; }
+/* The full roster scrolls inside its own box, so the wager and the confirm
+   button stay a short scroll away instead of 196 cards down. */
+.pickgrid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); align-content: start; grid-auto-rows: max-content;
+  max-height: min(56vh, 460px); overflow-y: auto; overscroll-behavior: contain; padding: 2px 4px 2px 2px;
+  -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(180deg, #000 calc(100% - 28px), transparent); }
+.pickgrid button { text-align: left; padding: 10px; border-radius: 12px; border: 1px solid var(--line); background: #ffffff06; color: inherit; min-height: 48px;
+  display: grid; justify-items: start; align-content: center; gap: 2px; padding-bottom: 10px; }
+.pickgrid > :last-child { margin-bottom: 18px; }
 .pickgrid button[aria-pressed="true"] { border-color: var(--gold); background: rgba(255,212,71,.12); }
 .pickgrid button:disabled { opacity: .4; }
 .mybets { display: grid; gap: 8px; }

@@ -63,8 +63,8 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
         {!isPast && <Countdown target={event.starts_at} serverNow={now} size="md" done="HAPPENING NOW" />}
         {isPast && <p className="muted" style={{ margin: 0 }}>This party is history. Legends were made.</p>}
         <div className="row" style={{ justifyContent: "center" }}>
-          <a className="btn secondary" href={`/events/${event.id}/calendar.ics`}>📅 Add to calendar</a>
-          <a className="btn secondary" href={googleCalendarUrl({ ...cal, url: `https://${host}/events/${event.id}` })} target="_blank" rel="noopener">Google Calendar</a>
+          <a className="btn secondary" href={`/events/${event.id}/calendar.ics`}>📅 Apple · Outlook</a>
+          <a className="btn secondary" href={googleCalendarUrl({ ...cal, url: `https://${host}/events/${event.id}` })} target="_blank" rel="noopener">📅 Google</a>
         </div>
       </section>
 
@@ -160,10 +160,13 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
             )}
           </section>
 
-          <section className="card stack">
-            <h2>Feedback</h2>
-            <FeedbackForm eventId={event.id} />
-          </section>
+          {start <= now && (
+            // Feedback opens once the party has started.
+            <section className="card stack">
+              <h2>Feedback</h2>
+              <FeedbackForm eventId={event.id} />
+            </section>
+          )}
         </>
       ) : (
         <p className="center">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 function parts(ms: number) {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -33,14 +33,26 @@ export function Countdown({
     return () => clearInterval(id);
   }, []);
 
+  // What each cell showed last time, so only digits that changed roll in.
+  const shown = useRef<Record<string, string> | null>(null);
   const left = new Date(target).getTime() - now;
+  const cells = parts(left).map(([label, v]) => [label, String(v).padStart(2, "0")] as const);
+  const before = shown.current;
+  useEffect(() => { shown.current = Object.fromEntries(cells); });
+
   if (left <= 0) return <div className={`countdown countdown-${size} countdown-done`}>{done}</div>;
 
   return (
     <div className={`countdown countdown-${size}`} role="timer" aria-live="off">
-      {parts(left).map(([label, v]) => (
+      {cells.map(([label, text]) => (
         <div key={label} className="cd-cell">
-          <span className="cd-num" suppressHydrationWarning>{String(v).padStart(2, "0")}</span>
+          <span className="cd-num" suppressHydrationWarning>
+            {text.split("").map((d, i) => {
+              const prev = before?.[label];
+              const roll = !!prev && prev.length === text.length && prev[i] !== d;
+              return <span key={`${i}-${d}`} className={roll ? "cd-d roll" : "cd-d"}>{d}</span>;
+            })}
+          </span>
           <span className="cd-label">{label}</span>
         </div>
       ))}

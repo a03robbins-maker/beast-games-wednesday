@@ -147,7 +147,7 @@ export default async function BetsPage() {
           )}
           {mr && (
             <div className="market-bar">
-              <div className="card stat"><div className="label">Balance</div><div className="value"><CountUp value={wallet.balance} storeKey="balance" /></div></div>
+              <div className="card stat"><div className="label">Balance</div><div className="value"><CountUp value={wallet.balance} storeKey={`balance-${user.id}`} /></div></div>
               <div className="card stat"><div className="label">Round limit</div><div className="value">{mr.allowance.toLocaleString("en-US")}</div></div>
               <div className="card stat card-gold"><div className="label">Available to wager</div><div className="value up">{room.toLocaleString("en-US")} BB</div></div>
             </div>
@@ -305,7 +305,7 @@ export default async function BetsPage() {
           + homeHere.reduce((n, b) => n + (b.payout ?? 0), 0);
         return (
           <details key={r.id} className="card" open={r.id === lastSettled?.id}>
-            <summary className="row between" style={{ cursor: "pointer" }}>
+            <summary className="line-item" style={{ cursor: "pointer" }}>
               <span><strong>{r.name}</strong> <span className="small muted">· {r.practice ? "Practice (play money)" : formatEpisodes(r.episodes)}</span></span>
               {r.status === "settled" ? <strong className={net > 0 ? "up" : net < 0 ? "down" : ""}>{r.practice ? "would be " : ""}<CountUp value={net} storeKey={`round-${r.id}`} startFrom={r.id === lastSettled?.id ? 0 : undefined} signed /></strong>
                 : <span className={`badge ${status(r).tone}`}>{status(r).label}</span>}
@@ -313,7 +313,7 @@ export default async function BetsPage() {
             <div className="stack" style={{ marginTop: 10 }}>
               {mineHere.length === 0 && homeHere.length === 0 && props.every((q) => !mine.get(q.id)) && <span className="muted small">You sat this round out.</span>}
               {homeHere.map((b) => (
-                <div key={b.id} className="row between small">
+                <div key={b.id} className="line-item small">
                   <span>{cName(b.contestant_id)} goes home 💀 · {b.wager} BB</span>
                   <span className={b.outcome === "won" ? "up" : b.outcome === "lost" ? "down" : "muted"}>
                     {b.outcome === "won" ? `+${b.payout ?? 0}` : b.outcome === "lost" ? `−${b.wager}` : b.outcome === "void" ? "refunded" : "pending"}
@@ -321,7 +321,7 @@ export default async function BetsPage() {
                 </div>
               ))}
               {mineHere.map((b) => (
-                <div key={b.id} className="row between small">
+                <div key={b.id} className="line-item small">
                   <span>{cName(b.contestant_id)} survives · {b.wager} BB</span>
                   <span className={b.outcome === "won" ? "up" : b.outcome === "lost" ? "down" : "muted"}>
                     {b.outcome === "won" ? `+${b.wager}` : b.outcome === "lost" ? `−${b.wager}` : b.outcome === "void" ? "Refunded" : "Pending"}
@@ -331,7 +331,7 @@ export default async function BetsPage() {
               {props.map((q) => {
                 const p = mine.get(q.id);
                 return p ? (
-                  <div key={q.id} className="row between small">
+                  <div key={q.id} className="line-item small">
                     <span>{q.prompt} · {q.options[p.option_index]}{q.correct_option !== null ? ` (answer: ${q.options[q.correct_option]})` : ""}</span>
                     <span className={p.outcome === "won" ? "up" : p.outcome === "lost" ? "down" : "muted"}>
                       {p.outcome === "won" ? `+${p.wager}` : p.outcome === "lost" ? `−${p.wager}` : "Refunded"}
@@ -346,7 +346,7 @@ export default async function BetsPage() {
                   </span>
                   {(practiceBoards.get(r.id) ?? []).length > 0 && <strong className="small">Practice standings (play money)</strong>}
                   {(practiceBoards.get(r.id) ?? []).map((s, i) => (
-                    <div key={s.user_id} className="row between small">
+                    <div key={s.user_id} className="line-item small">
                       <span>{i + 1}. {s.name}{s.user_id === user.id ? " (you)" : ""}</span>
                       <span className={s.net > 0 ? "up" : s.net < 0 ? "down" : "muted"}>{s.net > 0 ? "+" : s.net < 0 ? "−" : "±"}{Math.abs(s.net)}</span>
                     </div>
@@ -370,7 +370,7 @@ export default async function BetsPage() {
       <section className="card stack">
         <h2>Transaction history</h2>
         {(ledger ?? []).map((l) => (
-          <div key={l.id} className="row between">
+          <div key={l.id} className="line-item">
             <span>
               {KIND_LABEL[l.kind] ?? l.kind}
               <span className="small muted">

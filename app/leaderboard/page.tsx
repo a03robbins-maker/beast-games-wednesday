@@ -7,6 +7,7 @@ import { Avatar } from "@/components/Avatar";
 import { BBHelp } from "@/components/BB";
 import { Confetti } from "@/components/Confetti";
 import { CreditReport } from "@/components/CreditReport";
+import { RankMove } from "./RankMove";
 import { SendForm } from "./SendForm";
 
 export const metadata = { title: "Leaderboard" };
@@ -86,7 +87,7 @@ export default async function LeaderboardPage() {
           return (
             <details key={r.id} id={`p-${r.id}`} className={r.id === user.id ? "me" : ""}>
               <summary>
-                <span className="rk">{r.crown ? "👑" : r.rank}</span>
+                <span className="rk">{r.id === user.id ? <RankMove rank={r.rank} crown={!!r.crown} userId={user.id} /> : r.crown ? "👑" : r.rank}</span>
                 <Avatar name={r.name} url={r.avatar_url} size={40} />
                 <span className="who">
                   <strong>{r.name}{r.id === user.id ? " (you)" : ""}</strong>

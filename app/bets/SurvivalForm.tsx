@@ -46,7 +46,7 @@ export function SurvivalForm({ roundId, contestants, steps, room, balance, pract
       ) : (
         <>
           {contestants.length > 12 && (
-            <input type="search" placeholder="Search contestants…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search contestants" />
+            <input type="search" placeholder={`Search ${contestants.length} contestants…`} value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search contestants" />
           )}
           <div className="pickgrid" role="group" aria-label={home ? "Who goes home?" : "Who survives?"}>
             {shown.map((c) => (
@@ -82,7 +82,8 @@ export function SurvivalForm({ roundId, contestants, steps, room, balance, pract
         </div>
       )}
       <NoSpoilers />
-      <SubmitButton disabled={!pick || !wager} pending="Consulting the markets…" className="full btn-gold">
+      <SubmitButton disabled={!pick || !wager} pending="Consulting the markets…" className="full btn-gold"
+        done="✓ Locked in" doneKey={`${mode}-${roundId}`}>
         {chosen && wager ? (home ? `Bet ${wager} BB that ${chosen.name} goes home 💀` : `Bet ${wager} BB that ${chosen.name} survives`) : "Pick a contestant and a wager"}
       </SubmitButton>
     </form>

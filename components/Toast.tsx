@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { MESSAGES, isMessageKey } from "@/lib/season";
 import { fireConfetti, playCue } from "@/lib/fx";
+import { report } from "@/lib/submit-flash";
 
 const CELEBRATE = new Set(["champion", "joined", "firstPlace", "bailout"]);
 
@@ -20,10 +21,12 @@ export function Toast() {
     if (err) {
       setMsg({ text: err.slice(0, 160), bad: true });
       playCue("lose");
+      report(false);
     } else if (isMessageKey(key)) {
       setMsg({ text: MESSAGES[key], bad: false });
       playCue(CELEBRATE.has(key) ? "win" : "tap");
       if (CELEBRATE.has(key)) fireConfetti();
+      report(true);
     }
     const url = new URL(location.href);
     url.searchParams.delete("toast");
